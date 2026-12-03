@@ -27,3 +27,9 @@ All endpoints under /api/v2/auth. GET /session and /sessions require cookie. POS
 
 ## Release gates
 Live A1 evidence, native tests and real CI, fresh D1 migration and negative tests, production origin/Turnstile policy, backup/restore and key rotation, independently verified remote revocation, multi-account UX, license/privacy gates, and actual free-tier profiling. No public deployment or customer use until approved. The isolated profile is not a license bypass; no upstream gates changed. Existing MIAB remains the mail authority.
+
+## Verification record — 2026-12-03
+
+Native Node.js 22.16.0: `node --test tests/aiwamail-auth.test.mjs` — 15 passed, 0 failed, 0 skipped. The copied test, migration, crypto, service, HTTP, MIAB adapter and A1 protocol files were verified against their Git blob hashes at commit 607f4185b3500106d64c1312f786c3cf36d9fedc. Tests execute real Web Crypto, native SQLite with a D1-shaped transactional adapter, native Request/Response/streams, and synthetic IMAP socket replies. Additional cases verify concurrent duplicate links, revocation while link verification is in flight, competing MFA enrollments and replay, account/session caps, and successful/failed HTTP login with the actual A1 protocol parser. No real customer server or Cloudflare resource was accessed.
+
+This is not GitHub CI, actual D1/workerd or live MIAB evidence. No Actions runs were reported for the tested commit. Before customer launch: schedule bounded deletion of expired credentials even during inactivity, establish production IP/Turnstile policy, confirm MIAB login syntax and case behavior, implement root-key rotation/restore and remote password-change revocation, consolidate the local schema into the approved production D1 database, and wire all future mail routes through the grant boundary. Keep production release blocked.

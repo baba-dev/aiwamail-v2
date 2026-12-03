@@ -125,7 +125,7 @@ export function mailService({auth,backend,cache,parser,drafts}){
             seen.add(a.address.toLowerCase());suggested.push(a);
           }
           const prefix=body.mode==="forward"?"Fwd: ":"Re: ";
-          return {source:q,mode:body.mode,to:suggested,subject:mail.subject?.toLowerCase().startsWith(prefix.toLowerCase())?mail.subject:prefix+(mail.subject??""),quotedText:mail.text,originalFrom:mail.from,originalTo:mail.to,attachmentCount:mail.attachments.length,htmlAvailable:mail.htmlAvailable};
+          return {source:q,mode:body.mode,to:suggested,subject:mail.subject?.toLowerCase().startsWith(prefix.toLowerCase())?mail.subject:prefix+(mail.subject??""),quotedText:mail.text,originalFrom:mail.from,originalTo:mail.to,attachmentCount:mail.attachments.length,availableAttachments:body.mode==='forward'?mail.attachments.map(({content,...metadata})=>metadata):[],htmlAvailable:mail.htmlAvailable};
         });
       }
       case "/folder/rename":return withAuthorizedMailbox(token,body.grantId,async(g,authorize)=>{

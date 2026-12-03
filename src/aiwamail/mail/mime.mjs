@@ -58,6 +58,12 @@ export function draftMime(grant,body,id,now=new Date()){
   const lines=["From: "+grant.email,"To: "+to.join(",\r\n "),...(cc.length?["Cc: "+cc.join(",\r\n ")]:[]),...(bcc.length?["Bcc: "+bcc.join(",\r\n ")]:[]),"Subject: "+encodeSubject(body.subject),"Date: "+now.toUTCString(),"Message-ID: <aiwamail-draft-"+id+"@"+grant.email.split("@")[1]+">",...(parent?["In-Reply-To: "+parent,"References: "+parent]:[]),"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",base64Utf8(body.text.replace(/\r\n|\r|\n/g,"\r\n")).match(/.{1,76}/g)?.join("\r\n")??"",""];
   return lines.join("\r\n");
 }
+export function safeDownloadName(filename){
+ const name=Array.from(String(filename).replace(/[\x00-\x1f\x7f/\\:\u202a-\u202e\u2066-\u2069]/g,"_")).slice(0,180).join("").trim();
+ return !name||name==="."||name===".."?"download.bin":name;
+}
 export function attachmentResponse(bytes,filename="download.bin"){
-  return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+filename.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100)+'"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
+ const safe=safeDownloadName(filename),fallback=safe.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100)||"download.bin";
+ const extended=encodeURIComponent(new TextDecoder().decode(enc.encode(safe))).replace(/['()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
+  return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+fallback+'"; filename*=UTF-8\'\''+extended,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
 }

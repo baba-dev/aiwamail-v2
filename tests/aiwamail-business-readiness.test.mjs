@@ -85,7 +85,7 @@ test('launch evidence is revision-bound, expires and requires every real gate',(
 });
 test('capacity requires representative measurements and twenty percent headroom',()=>{
  assert.equal(assessCapacity({},{}).ready,false);
- const sample={users:100,domains:15,requestsPerUserDay:100,cpuP99Ms:2,subrequestsP99:2,d1ReadRowsPerRequest:2,d1WriteRowsPerRequest:1,miabConnectionsPeak:10,groqRequestsDay:100,groqTokensDay:10000};
+ const sample={users:100,domains:15,requestsPerUserDay:100,cpuP99Ms:2,subrequestsP99:2,subrequestsMax:3,d1ReadRowsPerRequest:2,d1WriteRowsPerRequest:1,miabConnectionsPeak:10,groqRequestsDay:100,groqTokensDay:10000};
  const budget={requestsDay:100000,cpuMs:10,subrequests:50,d1ReadRowsDay:5000000,d1WriteRowsDay:100000,miabConnections:100,groqRequestsDay:300,groqTokensDay:150000};
  assert.equal(assessCapacity(sample,budget).ready,true);assert.equal(assessCapacity({...sample,cpuP99Ms:9},budget).ready,false);
 });
@@ -120,4 +120,12 @@ test('Unicode IMAP search uses byte-counted synchronizing literal and closes its
  const socket={readable:new ReadableStream({start(c){controller=c;c.enqueue(new TextEncoder().encode('* OK ready\r\n'));}}),writable:new WritableStream({write(bytes){const value=new TextDecoder().decode(bytes);writes.push(value);const tag=value.split(' ')[0];let reply;
  if(value.includes(' LOGIN '))reply=tag+' OK logged in\r\n';else if(value.includes(' SEARCH ')){assert.match(value,new RegExp('\\{'+Buffer.byteLength(term)+'\\}\\r\\n$'));reply='+ continue\r\n';}else{assert.equal(value,term+'\r\n');reply='* SEARCH 3\r\nA2 OK searched\r\n';}controller.enqueue(new TextEncoder().encode(reply));}}),opened:Promise.resolve(),closed:Promise.resolve(),close(){closed=true;controller.close();}};
  const frames=await withImapConnection(()=>socket,{host:'box.example.com',email:'a@example.com',password:'secret'},imap=>imap.searchUtf8(1,10,term));assert.equal(frames[0].line,'* SEARCH 3');assert.equal(writes.length,3);assert.equal(closed,true);
+});
+
+test('maximum subrequests, not p99, must fit the free-tier headroom',()=>{
+ const sample={users:100,domains:15,requestsPerUserDay:100,cpuP99Ms:2,subrequestsP99:2,subrequestsMax:49,d1ReadRowsPerRequest:2,d1WriteRowsPerRequest:1,miabConnectionsPeak:10,groqRequestsDay:100,groqTokensDay:10000};
+ const budget={requestsDay:100000,cpuMs:10,subrequests:50,d1ReadRowsDay:5000000,d1WriteRowsDay:100000,miabConnections:100,groqRequestsDay:300,groqTokensDay:150000};
+ assert.ok(assessCapacity(sample,budget).failures.includes('headroom:subrequests'));
+ assert.ok(assessCapacity({...sample,subrequestsMax:undefined},budget).failures.includes('missing:subrequestsMax'));
+ assert.ok(assessCapacity({...sample,subrequestsMax:1},budget).failures.includes('invalid_subrequest_sample'));
 });

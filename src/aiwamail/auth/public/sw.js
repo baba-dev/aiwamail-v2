@@ -1,6 +1,6 @@
 // Only public offline shell; never cache API requests, authenticated pages, or responses.
-const CACHE="aiwamail-public-v1";
-const PUBLIC=["/offline.html","/workspace.css","/icon.svg"];
+const CACHE="aiwamail-public-v2";
+const PUBLIC=["/offline.html","/workspace.css","/aiwa-icon.png"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const c=await caches.open(CACHE);
   for(const path of PUBLIC){

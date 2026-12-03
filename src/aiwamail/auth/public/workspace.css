@@ -18,3 +18,7 @@ label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;font-we
 .booking-guest{max-width:680px;min-height:100dvh;margin:auto}.status-row .body{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .mail-html{display:block;width:100%;min-height:60vh;border:0;background:var(--panel);}
+
+/* Use the approved original emblem and wordmark without altering their source colors. */
+.brand img{object-fit:contain;border-radius:0}.rail>img{object-fit:contain}
+.login-art .official-wordmark{width:144px;height:auto;background:#fff;border-radius:8px;padding:8px;object-fit:contain}

@@ -66,7 +66,7 @@ try{
  }
  const api=(path,body,account,status=200,headers={})=>request("/api/v2/"+path,{method:body===undefined?"GET":"POST",body,account,status,headers});
  const html=await request("/");assert.match(await html.text(),/AiwaMail/);
- for(const path of ["/workspace.mjs","/client.mjs","/safe-html.mjs","/arabic.mjs","/workspace.css","/manifest.webmanifest","/sw.js","/icon-192.png"])await request(path);
+ for(const path of ["/workspace.mjs","/client.mjs","/safe-html.mjs","/arabic.mjs","/workspace.css","/manifest.webmanifest","/sw.js","/icon-192.png","/aiwa-icon.png","/aiwa-logo.webp"])await request(path);
  for(const path of ["/api/auth/login","/api/admin/users","/api/jmap","/.dev.vars","/package.json"])await request(path,{status:404});
  await api("auth/session",undefined,undefined,401);
  const info=await (await api("auth/session",undefined,alice)).json();

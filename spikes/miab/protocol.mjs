@@ -32,7 +32,8 @@ export function equalToken(a,b) {
   return diff === 0;
 }
 class Wire {
-  constructor(socket, deadline) {
+  constructor(socket, deadline, limits={}) {
+    this.maxResponse=limits.response??MAX_RESPONSE; this.maxLiteral=limits.literal??MAX_LITERAL;
     this.socket = socket; this.deadline = deadline;
     this.reader = socket.readable.getReader(); this.writer = socket.writable.getWriter();
     this.buf = new Uint8Array(0); this.total = 0;
@@ -51,7 +52,7 @@ class Wire {
     const {done,value} = await this.within(this.reader.read());
     if (done || !value) fail("connection_closed");
     this.total += value.byteLength;
-    if (this.total > MAX_RESPONSE) fail("response_limit");
+    if (this.total > this.maxResponse) fail("response_limit");
     const next = new Uint8Array(this.buf.length + value.byteLength);
     next.set(this.buf); next.set(value,this.buf.length); this.buf = next;
   }
@@ -70,7 +71,7 @@ class Wire {
     }
   }
   async bytes(n) {
-    if (!Number.isSafeInteger(n) || n < 0 || n > MAX_LITERAL) fail("literal_limit");
+    if (!Number.isSafeInteger(n) || n < 0 || n > this.maxLiteral) fail("literal_limit");
     while (this.buf.length < n) await this.more();
     const out = this.buf.slice(0,n);
     this.buf = this.buf.slice(n);
@@ -84,10 +85,10 @@ class Wire {
     try { this.writer.releaseLock(); } catch {}
   }
 }
-async function openWire(connect, host, port, deadline) {
+async function openWire(connect, host, port, deadline, limits) {
   let wire;
   try {
-    wire = new Wire(connect({hostname:host, port}, {secureTransport:"on", allowHalfOpen:false}), deadline);
+    wire = new Wire(connect({hostname:host, port}, {secureTransport:"on", allowHalfOpen:false}), deadline, limits);
     if (wire.socket.opened) await wire.within(wire.socket.opened);
     return wire;
   } catch (err) { if (wire) await wire.close(); throw err; }
@@ -119,9 +120,10 @@ class Imap {
     if (!/^\* OK(?: |$)/i.test(await this.wire.line())) fail("imap_bad_greeting");
     await this.command("LOGIN "+quote(config.email)+" "+quote(config.password));
   }
-  async append(folder, raw) {
+  async append(folder, raw, flags="\\Seen") {
+    if(flags!=="\\Seen"&&flags!=="\\Draft \\Seen")fail("invalid_append_flags");
     const tag = "A"+(++this.seq);
-    await this.wire.write(tag+" APPEND "+quote(folder)+" (\\Seen) {"+encoder.encode(raw).length+"}\r\n");
+    await this.wire.write(tag+" APPEND "+quote(folder)+" ("+flags+") {"+encoder.encode(raw).length+"}\r\n");
     const response = await this.frames(tag,true);
     if (!response.continuation) fail("imap_append_no_continuation");
     await this.wire.write(raw+"\r\n");
@@ -265,5 +267,17 @@ export async function verifyImapLogin(connect,config) {
     return "verified";
   } catch(err) {
     return err instanceof ProbeError && err.code==="imap_command_rejected" ? "denied" : "unavailable";
+  } finally {if(wire)await wire.close();}
+}
+
+// Phase C: fixed host, authenticated operation, bounded response; no caller-supplied raw commands at HTTP boundary.
+export async function withImapConnection(connect,config,operation,limits={}) {
+  let wire;
+  try {
+    wire=await openWire(connect,config.host,993,Date.now()+(limits.timeout??15_000),limits);
+    const imap=new Imap(wire);
+    try {await imap.login(config);}
+    catch(err){if(err instanceof ProbeError&&err.code==="imap_command_rejected")fail("imap_login_denied");throw err;}
+    return await operation(imap);
   } finally {if(wire)await wire.close();}
 }

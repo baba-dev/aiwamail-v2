@@ -23,7 +23,7 @@ try{
   const grant="a".repeat(32),id="b".repeat(32);
   const session={features:{deliveryWrite:true,ai:false,dav:false,booking:false},primaryEmail:"synthetic@example.com",mfaEnabled:false,mailboxes:[{id:grant,email:"synthetic@example.com",primary:true}]};
   const mail={grantId:grant,folder:"INBOX",uid:1,uidValidity:1,receivedAt:Date.now(),seen:false,starred:false,headers:{from:"Example Sender",subject:"Synthetic message"}};
-  let logged=false,queued=[],sends=0;
+  const queued=[];let logged=false,sends=0;
   await page.route("**/api/v2/**",async route=>{
     const p=new URL(route.request().url()).pathname;
     const body=route.request().postData()?route.request().postDataJSON():{};

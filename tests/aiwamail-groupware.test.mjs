@@ -49,7 +49,7 @@ test("candidate slots reject overlaps, enforce UTC alignment and fail closed on 
 });
 function xml(href,props){return '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';}
 test("DAV discovery is principal scoped, conditional writes and conflicts",async()=>{
- const principal=root+"principals/users/test/",home=root+"calendars/test/";let calls=[],authorized=0;
+ const principal=root+"principals/users/test/",home=root+"calendars/test/";const calls=[];let authorized=0;
  const dav=davClient({host:"box.example.com",fetcher:async(url,opts)=>{
   const path=new URL(url).pathname;calls.push({path,method:opts.method,headers:opts.headers});
   assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Basic "+btoa(g.email+":"+g.password));

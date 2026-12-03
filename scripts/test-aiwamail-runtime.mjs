@@ -109,7 +109,7 @@ try{
  page.on("pageerror",e=>errors.push(e.message));
  await page.goto(base);
  await page.getByRole("button",{name:"Sign in",exact:true}).waitFor();
- await context.addCookies([{name:"__Host-aiwamail-v2",value:bob.token,url:base+"/",secure:true,httpOnly:true,sameSite:"Strict"}]);
+ await context.addCookies([{name:"__Host-aiwamail-v2",value:bob.token,url:"https://127.0.0.1:8790/",secure:true,httpOnly:true,sameSite:"Strict"}]);
  await page.reload();
  await page.locator(".shell").waitFor();
  assert.equal(await page.evaluate(()=>document.cookie.includes("__Host-aiwamail-v2")),false);

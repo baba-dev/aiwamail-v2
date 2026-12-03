@@ -12,7 +12,7 @@ function recipients(value){
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s);};
 const fold=s=>s.match(/.{1,76}/g)?.join("\r\n")??"";
 function subjectWords(s){
-  let chunk="",out=[];
+  let chunk="";const out=[];
   for(const ch of s){if(enc.encode(chunk+ch).length>42){out.push("=?UTF-8?B?"+b64(enc.encode(chunk))+"?=");chunk="";}chunk+=ch;}
   if(chunk)out.push("=?UTF-8?B?"+b64(enc.encode(chunk))+"?=");
   return out.join("\r\n ");

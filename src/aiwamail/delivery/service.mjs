@@ -8,7 +8,7 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
   function testOnly(g,payload){
     if(!deliveryAllowed(env,g,payload))bad("test_delivery_not_authorized",403);
   }
-  async function use(token,body,op){
+  async function withAuthorizedMailbox(token,body,op){
     if(!validGrant(body.grantId))bad("invalid_grant");
     const result=await auth.withMailbox(token,body.grantId,g=>op(g,()=>auth.assertGrant(token,body.grantId)));
     await auth.assertGrant(token,body.grantId);return result;
@@ -39,7 +39,7 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
     return ledger.publicRow(await ledger.finishSent(g,id,claimed.claim,result,claimed.allowAppend));
   }
   return {async dispatch(path,token,body){
-    return use(token,body,async(g,authorize)=>{
+    return withAuthorizedMailbox(token,body,async(g,authorize)=>{
       switch(path){
         case "/delivery/queue":{
           const input={to:body.to,cc:body.cc,bcc:body.bcc,subject:body.subject,text:body.text,attachments:body.attachments};

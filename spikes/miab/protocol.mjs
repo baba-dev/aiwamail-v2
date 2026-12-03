@@ -175,7 +175,7 @@ function inboxFacts(frames) {
   return {count,uidValidity};
 }
 async function smtpReply(wire) {
-  let code, lines=[];
+  let code;const lines=[];
   for (let i=0;i<50;i++) {
     const line = await wire.line();
     const m = /^(\d{3})([- ])(.*)$/.exec(line);

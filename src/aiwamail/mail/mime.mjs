@@ -40,7 +40,7 @@ function recipients(value){
 function base64Utf8(s){const bytes=enc.encode(s);let out="";for(let i=0;i<bytes.length;i++)out+=String.fromCharCode(bytes[i]);return btoa(out);}
 const encodeSubject=s=>{
   // Fold each encoded-word by code point; do not split surrogate pairs or exceed RFC2047 limits.
-  let chunk="",out=[];
+  let chunk="";const out=[];
   for(const ch of s){
     if(enc.encode(chunk+ch).length>42){out.push("=?UTF-8?B?"+base64Utf8(chunk)+"?=");chunk="";}
     chunk+=ch;

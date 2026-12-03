@@ -6,3 +6,5 @@
 @media(prefers-reduced-motion:no-preference){button,.navitem{transition:background .15s,color .15s}dialog[open]{animation:appear .16s ease-out}@keyframes appear{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 [dir=rtl] .mailrow.selected{box-shadow:inset -3px 0 var(--accent)}
+
+@media(max-width:520px){.top .search button{font-size:0;min-width:42px;padding:8px}.top>button{font-size:0;min-width:42px;padding:8px}.top button svg{width:19px;height:19px}.top .search{min-width:0}.top{padding-inline:8px}.listhead .spread{flex-wrap:wrap}.letter .toolbar button{min-height:44px}.mobile-nav button{font-size:10px}.mailrow .spread{min-width:0}.dialog-inner{padding:16px}.login-side{padding:24px}}

@@ -1,0 +1,3 @@
+# Local synthetic mailbox only. Never use real customer credentials.
+MIAB_AUTH_HOST=box.example.com
+AIWAMAIL_AUTH_KEY=

@@ -252,3 +252,18 @@ export async function runProbe(connect, config, options={}) {
     out.elapsedMs=Date.now()-started;
   }
 }
+
+// Auth-only entry point for Phase B; no LIST/FETCH/SMTP and no mailbox mutations.
+// A tagged NO/BAD is not necessarily bad credentials (e.g. policy or throttling).
+// Return a generic denied result, not a server response or a claim about the password.
+export async function verifyImapLogin(connect,config) {
+  let wire;
+  try {
+    wire=await openWire(connect,config.host,993,Date.now()+10_000);
+    const imap=new Imap(wire);
+    await imap.login(config);
+    return "verified";
+  } catch(err) {
+    return err instanceof ProbeError && err.code==="imap_command_rejected" ? "denied" : "unavailable";
+  } finally {if(wire)await wire.close();}
+}

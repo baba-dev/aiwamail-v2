@@ -1,0 +1,35 @@
+# Phase B — MIAB authentication and mailbox isolation
+
+Status: local-only implementation. No production entrypoint change, no real server credentials or customer traffic. A0/A1 were merged at owner's explicit request without GitHub CI evidence; restore real checks before any release.
+
+## Architecture
+Independent Worker at 127.0.0.1:8790 with a dedicated local D1 emulator and a fixed operator-configured MIAB hostname. It reuses A1's bounded TLS IMAP parser for LOGIN only. No local password hashing account system, no signup, no DNS provisioning, no SMTP sends. The original Mailflare runtime is not mounted in this worker: legacy routes, admin, DAV, MCP, JMAP, AI, Drive and realtime cannot accept the new cookie. The production Worker remains blocked by A0. Future integration must use the new auth boundary and deny old entrypoints until each is reviewed.
+
+One workspace account per normalized primary MIAB address. A password is verified against MIAB on every login and link. Each linked mailbox is independently verified, scoped to that exact session, and removed with session expiry/revoke/unlink. No domain-based or inferred delegation; link does not create a remote account. Mailbox links do not persist across new sessions (deliberate initial security choice). Workspace MFA protects that workspace login, not IMAP itself or other mail clients. A person with the mailbox's valid MIAB password can still independently authenticate it in another workspace; no claim of server-wide MFA. Case normalization and printable ASCII IMAP LOGIN compatibility require actual MIAB verification. Non-ASCII password support and alternative SASL are open.
+
+## Contracts
+- 256-bit random session token in Secure, HttpOnly, SameSite=Strict host-only cookie; only SHA-256 token hash in D1. Absolute eight-hour expiry, max eight active sessions per account, max ten mailboxes per session. No refresh tokens or unattended credentials.
+- AES-256-GCM unique 96-bit IV, HKDF-separated encryption and rate keys, associated data binds credential to account/session/grant/email. MFA secrets and pending enrollment use distinct scopes. Key v1 only; rotation and invalidation runbook required before release. Never log request content, plaintext or ciphertext. Application API returns opaque grant IDs and addresses only.
+- Every grant operation joins live account epoch/session/expiry. No client-supplied account ID, user ID or target host. Server-side withMailbox callback is the only credential access boundary, never an HTTP route. Revocation prevents new operations; an operation already in flight may finish. Phase C must recheck before side effects and handle definitive remote auth failures by revoking affected grants, not retrying indefinitely.
+- TOTP optional, six digits/30s, +/- one step, atomic monotonic replay protection. Enrollment and disable require fresh MIAB primary authentication. Eight random 128-bit one-use recovery codes, hashes only, shown once. Recovery code requires valid MIAB password; not forgotten-password recovery. Enabling/disabling bumps account epoch and invalidates all sessions. Reauth needed. No plaintext secret persisted, pending enrollment expires in five minutes.
+- Strict same-origin POST, JSON only, 4KiB streamed body cap, no Bearer auth/CORS. Perimeter Workers Rate Limit plus D1 keyed fixed-window attempt limits (15 minutes); bounded pruning on successful login. Local source IP fixed. Production Turnstile, trusted client IP policy, distributed abuse/load tests and cost accounting remain gates. No rate limit bypass if binding absent.
+- Actual MIAB password changes and remote disable cannot be detected while an idle session has no remote operation. No false promise of instant remote revocation. Phase G needs a verified scoped reset/change service and global revocation on success. A future adapter must reauthenticate on remote use and reject stale credentials.
+- D1 schema is separate from upstream migration tree while local-only; avoids editing legacy dialects or backup contracts. Before integration, consolidate to one production D1 and update backup/restore manifests. Sessions, grants, rate limits and pending secrets are ephemeral and excluded from backup; account MFA and recovery hashes require explicit encrypted backup and restore policy. Until that policy exists, local database is disposable. No new production database or paid binding.
+
+## Local run
+Node 22, npm ci. Copy src/aiwamail/auth/.dev.vars.example to .dev.vars in the same directory, chmod 600. Set the actual approved MIAB host and a unique 64-hex root key (openssl rand -hex 32). Use only disposable synthetic accounts. Do not commit secrets.
+    
+    npx wrangler d1 migrations apply DB --local --config src/aiwamail/auth/wrangler.jsonc
+    npx wrangler dev --local --config src/aiwamail/auth/wrangler.jsonc --ip 127.0.0.1 --port 8790
+    node --test tests/aiwamail-auth.test.mjs
+
+All endpoints under /api/v2/auth. GET /session and /sessions require cookie. POST login {email,password,otp? or recoveryCode?}; link {email,password}; unlink/revoke {id}; logout {}; mfa/start {password}; mfa/confirm {password,otp}; mfa/disable {password,otp or recoveryCode}. POST requires Origin http://127.0.0.1:8790 and JSON. Login sets cookie; no token in response body. Client needs a local test harness/browser with cookie support. No production UI in B.
+
+## Release gates
+Live A1 evidence, native tests and real CI, fresh D1 migration and negative tests, production origin/Turnstile policy, backup/restore and key rotation, independently verified remote revocation, multi-account UX, license/privacy gates, and actual free-tier profiling. No public deployment or customer use until approved. The isolated profile is not a license bypass; no upstream gates changed. Existing MIAB remains the mail authority.
+
+## Verification record — 2026-12-03
+
+Native Node.js 22.16.0: `node --test tests/aiwamail-auth.test.mjs` — 15 passed, 0 failed, 0 skipped. The copied test, migration, crypto, service, HTTP, MIAB adapter and A1 protocol files were verified against their Git blob hashes at commit 607f4185b3500106d64c1312f786c3cf36d9fedc. Tests execute real Web Crypto, native SQLite with a D1-shaped transactional adapter, native Request/Response/streams, and synthetic IMAP socket replies. Additional cases verify concurrent duplicate links, revocation while link verification is in flight, competing MFA enrollments and replay, account/session caps, and successful/failed HTTP login with the actual A1 protocol parser. No real customer server or Cloudflare resource was accessed.
+
+This is not GitHub CI, actual D1/workerd or live MIAB evidence. No Actions runs were reported for the tested commit. Before customer launch: schedule bounded deletion of expired credentials even during inactivity, establish production IP/Turnstile policy, confirm MIAB login syntax and case behavior, implement root-key rotation/restore and remote password-change revocation, consolidate the local schema into the approved production D1 database, and wire all future mail routes through the grant boundary. Keep production release blocked.

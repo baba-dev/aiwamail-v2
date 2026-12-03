@@ -1,0 +1,73 @@
+import { authService,AuthError } from "./service.mjs";
+import { makeKeys } from "./crypto.mjs";
+import { makeVerifier } from "./miab.mjs";
+const COOKIE="__Host-aiwamail-v2";
+const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers}});
+const expired=()=>COOKIE+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0";
+const cookie=(token,expires)=>COOKIE+"="+token+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age="+Math.max(0,Math.floor((expires-Date.now())/1000));
+function sessionCookie(request){
+  const matches=(request.headers.get("Cookie")??"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+"="));
+  return matches.length===1?matches[0].slice(COOKIE.length+1):null;
+}
+async function readBody(request) {
+  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("Content-Type")??""))throw new AuthError("json_required",415);
+  const length=request.headers.get("Content-Length");
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>4096))throw new AuthError("body_too_large",413);
+  if(!request.body)throw new AuthError("invalid_json");
+  const reader=request.body.getReader();let size=0;const chunks=[];
+  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();throw new AuthError("body_too_large",413);}chunks.push(value);}}
+  finally{reader.releaseLock();}
+  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+  try {const body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();return body;}
+  catch{throw new AuthError("invalid_json");}
+}
+export function makeHandler(connect) {
+  return async (request,env)=>{
+    const url=new URL(request.url);
+    // No public/production exposure. Host guard is defense in depth, not a deployment authorization.
+    if(url.origin!=="http://127.0.0.1:8790"||env.AIWAMAIL_AUTH_LOCAL!=="yes")return json({error:"not_found"},404);
+    const prefix="/api/v2/auth";
+    const path=url.pathname.slice(prefix.length);
+    const get=new Set(["/session","/sessions"]);
+    const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable"]);
+    if(!url.pathname.startsWith(prefix+"/")||!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path)))return json({error:"not_found"},404);
+    if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
+    const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");
+    if((origin!==null&&origin!==url.origin)||site==="cross-site"||site==="same-site"||(request.method==="POST"&&origin!==url.origin))return json({error:"forbidden"},403);
+    const token=sessionCookie(request);
+    try{
+      if(!env.DB||!env.AUTH_RATE_LIMIT||typeof env.AUTH_RATE_LIMIT.limit!=="function")throw new AuthError("service_unavailable",503);
+      // Mandatory perimeter limiter before D1. Local profile intentionally has one source IP.
+      const {success}=await env.AUTH_RATE_LIMIT.limit({key:"local-auth"});
+      if(!success)throw new AuthError("rate_limited",429);
+      const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY);
+      const auth=authService({db:env.DB,keys,verify:makeVerifier(connect,env.MIAB_AUTH_HOST)});
+      const ip="local-test";
+      const body=request.method==="POST"?await readBody(request):null;
+      switch(path){
+        case "/login":{
+          if(token){
+            try {await auth.info(token);throw new AuthError("already_authenticated",409);}
+            catch(err){if(!(err instanceof AuthError&&err.code==="unauthenticated"))throw err;}
+          }
+          const result=await auth.login(body,ip);
+          return json({sessionId:result.sessionId,expiresAt:result.expires},200,{"Set-Cookie":cookie(result.token,result.expires)});
+        }
+        case "/session":return json(await auth.info(token));
+        case "/sessions":return json({sessions:await auth.sessions(token)});
+        case "/link":return json(await auth.link(token,body,ip),201);
+        case "/unlink":await auth.unlink(token,body.id);return json({ok:true});
+        case "/revoke":{const result=await auth.revoke(token,body.id);return json({ok:true},200,result.current?{"Set-Cookie":expired()}:{});}
+        case "/logout":await auth.logout(token);return json({ok:true},200,{"Set-Cookie":expired()});
+        case "/mfa/start":return json(await auth.startMfa(token,body,ip));
+        case "/mfa/confirm":return json(await auth.confirmMfa(token,body,ip),200,{"Set-Cookie":expired()});
+        case "/mfa/disable":return json(await auth.disableMfa(token,body,ip),200,{"Set-Cookie":expired()});
+      }
+    }catch(err){
+      if(err instanceof AuthError)return json({error:err.code},err.status,err.status===429?{"Retry-After":"900"}:{});
+      // Never emit exception text, SQL, tokens or credentials.
+      return json({error:"service_unavailable"},503);
+    }
+    return json({error:"not_found"},404);
+  };
+}

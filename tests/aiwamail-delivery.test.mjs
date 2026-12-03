@@ -92,7 +92,7 @@ test("MIME uses verified From, hides Bcc and validates attachment and header inp
 });
 function smtpFixture(mode="ok"){
   const commands=[],enc=new TextEncoder(),dec=new TextDecoder();
-  let closed=false;
+  let closed=false,recipientCount=0;
   function connect(address,options){
     assert.equal(address.port,465);assert.equal(options.secureTransport,"on");
     let ctrl;
@@ -103,7 +103,7 @@ function smtpFixture(mode="ok"){
       if(s.startsWith("EHLO"))write("250-box\r\n250 AUTH PLAIN\r\n");
       else if(s.startsWith("AUTH"))write("235 ok\r\n");
       else if(s.startsWith("MAIL FROM"))write("250 ok\r\n");
-      else if(s.startsWith("RCPT"))write(mode==="rcpt"?"550 denied\r\n":"250 ok\r\n");
+      else if(s.startsWith("RCPT")){recipientCount++;write(mode==="rcpt"||(mode==="partial"&&recipientCount===2)?"550 denied\r\n":"250 ok\r\n");}
       else if(s==="DATA\r\n")write("354 continue\r\n");
       else if(mode==="lost")ctrl.close();
       else write(mode==="reject"?"554 refused\r\n":"250 accepted\r\n");
@@ -154,4 +154,13 @@ test("Sent reconciliation verifies exact ID, appends once, surfaces duplicates a
     const result=await reconcile(grant,{message_id:f.id},composeMime(grant,normalized,key,0).payload,{allowAppend,beforeAppend:async()=>armed++});
     assert.equal(result.state,state);assert.equal(armed,expected);assert.equal(f.commands.filter(s=>/^[A-Z]\d+ APPEND/.test(s)).length,expected);
   }
+});
+
+test("one rejected recipient after an accepted RCPT aborts all delivery before DATA",async()=>{
+  const f=smtpFixture("partial");
+  const input=normalizeCompose({to:["one@example.com","two@example.com"],subject:"test",text:"test"});
+  const result=await submitSmtp(f.connect,{host:"box.example.com",...grant},composeMime(grant,input,key,0).payload,async()=>assert.fail("DATA fence must not run"));
+  assert.equal(result.state,"failed_safe");
+  assert.equal(f.commands.filter(x=>x.startsWith("RCPT")).length,2);
+  assert.ok(!f.commands.includes("DATA\r\n"));assert.ok(f.closed);
 });

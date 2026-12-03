@@ -158,7 +158,7 @@ export function authService({db,keys,verify,now=Date.now}) {
     const result=await batch([
       stmt("UPDATE aw_accounts SET mfa_secret=?,mfa_last_step=?,epoch=epoch+1 WHERE id=? AND epoch=? AND mfa_secret IS NULL AND disabled=0 AND EXISTS("+activeSQL+") AND EXISTS(SELECT 1 FROM aw_mfa_pending WHERE session_id=? AND secret=? AND expires_at>?)",encrypted,step,a.id,a.epoch,s.id,a.id,now(),s.id,pending.secret,now()),
       ...hashes.map(hash=>stmt("INSERT INTO aw_recovery(account_id,code_hash) SELECT id,? FROM aw_accounts WHERE id=? AND epoch=? AND mfa_secret=?",hash,a.id,a.epoch+1,encrypted)),
-      stmt("DELETE FROM aw_sessions WHERE account_id=? AND EXISTS(SELECT 1 FROM aw_accounts WHERE id=? AND epoch=? AND mfa_secret=?)",a.id,a.id,a.epoch+1,encrypted)
+      stmt("DELETE FROM aw_sessions WHERE account_id=? AND epoch<? AND EXISTS(SELECT 1 FROM aw_accounts WHERE id=? AND epoch=? AND mfa_secret=?)",a.id,a.epoch+1,a.id,a.epoch+1,encrypted)
     ]);
     if(rowsChanged(result[0])!==1)fail("mfa_setup_changed",409);
     return {recoveryCodes:codes,reauthenticate:true};
@@ -170,7 +170,7 @@ export function authService({db,keys,verify,now=Date.now}) {
     const result=await batch([
       stmt("UPDATE aw_accounts SET mfa_secret=NULL,mfa_last_step=-1,epoch=epoch+1 WHERE id=? AND epoch=? AND mfa_secret=? AND disabled=0 AND EXISTS("+activeSQL+")",a.id,a.epoch,a.mfa_secret,s.id,a.id,now()),
       stmt("DELETE FROM aw_recovery WHERE account_id=? AND EXISTS(SELECT 1 FROM aw_accounts WHERE id=? AND epoch=? AND mfa_secret IS NULL)",a.id,a.id,a.epoch+1),
-      stmt("DELETE FROM aw_sessions WHERE account_id=? AND EXISTS(SELECT 1 FROM aw_accounts WHERE id=? AND epoch=? AND mfa_secret IS NULL)",a.id,a.id,a.epoch+1)
+      stmt("DELETE FROM aw_sessions WHERE account_id=? AND epoch<? AND EXISTS(SELECT 1 FROM aw_accounts WHERE id=? AND epoch=? AND mfa_secret IS NULL)",a.id,a.epoch+1,a.id,a.epoch+1)
     ]);
     if(rowsChanged(result[0])!==1)fail("mfa_setup_changed",409);
     return {reauthenticate:true};

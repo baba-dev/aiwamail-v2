@@ -45,7 +45,14 @@ export function makeHandler(connect) {
       const ip="local-test";
       const body=request.method==="POST"?await readBody(request):null;
       switch(path){
-        case "/login":{const result=await auth.login(body,ip);return json({sessionId:result.sessionId,expiresAt:result.expires},200,{"Set-Cookie":cookie(result.token,result.expires)});}
+        case "/login":{
+          if(token){
+            try {await auth.info(token);throw new AuthError("already_authenticated",409);}
+            catch(err){if(!(err instanceof AuthError&&err.code==="unauthenticated"))throw err;}
+          }
+          const result=await auth.login(body,ip);
+          return json({sessionId:result.sessionId,expiresAt:result.expires},200,{"Set-Cookie":cookie(result.token,result.expires)});
+        }
         case "/session":return json(await auth.info(token));
         case "/sessions":return json({sessions:await auth.sessions(token)});
         case "/link":return json(await auth.link(token,body,ip),201);

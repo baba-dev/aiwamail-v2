@@ -32,6 +32,7 @@ export function multistatus(text){
  return children(root,D,"response").map(r=>{
   const href=value(r,D,"href"),props=new Map();
   if(!href)bad("dav_xml_invalid",502);
+  const status=value(r,D,"status");if(status&&!/^HTTP\/\d(?:\.\d)? 200(?: |$)/.test(status))bad("dav_partial_failure",502);
   for(const ps of children(r,D,"propstat")){
    if(!/^HTTP\/\d(?:\.\d)? 200(?: |$)/.test(value(ps,D,"status")??""))continue;
    for(const n of child(ps,D,"prop")?.children??[]){if(props.has(n.key))bad("dav_xml_invalid",502);props.set(n.key,n);}
@@ -64,8 +65,8 @@ export function davClient({host,base="/cloud/remote.php/dav/",fetcher=fetch}){
    const res=await fetcher(origin+path,{method,redirect:"error",cache:"no-store",signal:abort.signal,headers:{Authorization:"Basic "+btoa(g.email+":"+g.password),...headers,...(body!==undefined?{"Content-Type":method==="PUT"?(headers["Content-Type"]??"text/plain"):"application/xml; charset=utf-8"}:{})},body});
    if(res.status===401||res.status===403){await res.body?.cancel();bad("dav_access_unavailable",403);}
    if(res.status===412){await res.body?.cancel();bad("dav_conflict",409);}
-   if(!res.ok){await res.body?.cancel();bad("dav_unavailable",503);}
-   if(method==="PUT"||method==="DELETE"){await res.body?.cancel();return {etag:res.headers.get("ETag")};}
+   if(!res.ok){await res.body?.cancel();bad(method==="PUT"||method==="DELETE"?"dav_write_unknown":"dav_unavailable",503);}
+   if(method==="PUT"||method==="DELETE"){await res.body?.cancel();if(!(method==="PUT"?[200,201,204]:[200,204]).includes(res.status))bad("dav_write_unknown",503);return {etag:res.headers.get("ETag")};}
    if(res.status!==207||!res.body){await res.body?.cancel();bad("dav_response_invalid",502);}
    const reader=res.body.getReader(),parts=[];let total=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>262144){await reader.cancel();bad("dav_response_limit",413);}parts.push(value);}}finally{reader.releaseLock();}

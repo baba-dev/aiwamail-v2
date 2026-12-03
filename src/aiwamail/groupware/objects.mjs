@@ -17,7 +17,7 @@ function parseUtc(s){
 }
 export function readEvent(record){
  const p=properties(record.data),get=n=>p.find(x=>x.name===n)?.value??"",start=parseUtc(get("DTSTART")),end=parseUtc(get("DTEND")),uid=get("UID");
- const complex=p.filter(x=>x.name==="BEGIN"&&x.value==="VEVENT").length!==1||p.some(x=>["RRULE","RDATE","EXDATE","RECURRENCE-ID","VTIMEZONE","DURATION","ATTENDEE","ORGANIZER","VALARM","EXRULE"].includes(x.name)||x.name==="BEGIN"&&!["VCALENDAR","VEVENT"].includes(x.value))||start===null||end===null||end<=start;
+ const complex=p.filter(x=>x.name==="BEGIN"&&x.value==="VEVENT").length!==1||p.some(x=>["RRULE","RDATE","EXDATE","RECURRENCE-ID","VTIMEZONE","DURATION","ATTENDEE","ORGANIZER","VALARM","EXRULE"].includes(x.name)||x.name==="BEGIN"&&!["VCALENDAR","VEVENT"].includes(x.value))||p.filter(x=>x.name==="DTSTART").length!==1||p.filter(x=>x.name==="DTEND").length!==1||p.some(x=>["DTSTART","DTEND"].includes(x.name)&&x.params.length)||start===null||end===null||end<=start;
  // Only objects exactly produced by this client are editable; preserve unknown properties on foreign objects.
  const summary=unescapeText(get("SUMMARY")),description=unescapeText(get("DESCRIPTION")),location=unescapeText(get("LOCATION"));
  let editable=false;

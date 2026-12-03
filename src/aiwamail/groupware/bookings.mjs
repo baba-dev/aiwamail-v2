@@ -66,6 +66,12 @@ export function bookingStore(db,keys,now=Date.now){
   if(!row)bad("booking_slot_unavailable",409);
   if(row.fingerprint!==fp)bad("idempotency_conflict",409);return safeRow(row);
  }
+ async function guestStatus(body,cancel=false){
+  if(!opaque(body.pageId)||!opaque(body.idem))bad("not_found",404);
+  if(cancel)await run("UPDATE aw_booking_requests SET state='cancelled',updated_at=? WHERE page_id=? AND idem=? AND state='pending'",now(),body.pageId,body.idem);
+  const row=await first("SELECT * FROM aw_booking_requests WHERE page_id=? AND idem=?",body.pageId,body.idem);
+  if(!row)bad("not_found",404);return safeRow(row);
+ }
  async function list(g){
   const page=await owner(g);if(!page)return {page:null,items:[]};
   const rows=await all("SELECT * FROM aw_booking_requests WHERE page_id=? ORDER BY created_at DESC LIMIT 100",page.id);
@@ -93,7 +99,7 @@ export function bookingStore(db,keys,now=Date.now){
   const row=await first("UPDATE aw_booking_requests SET state='declined',updated_at=? WHERE id=? AND page_id=? AND state='pending' AND "+live+" RETURNING id",now(),id,page.id,...active(g));
   if(!row)bad("booking_state_changed",409);return {ok:true};
  }
- return {publish,unpublish,publicPage,request,list,get,claim,finish,decline};
+ return {publish,unpublish,publicPage,request,guestStatus,list,get,claim,finish,decline};
 }
 export async function confirmBooking(g,id,store,dav,authorize){
  const {page,row}=await store.get(g,id);

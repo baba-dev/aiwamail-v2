@@ -46,7 +46,7 @@ export function makeHandler(connect,parser) {
     const prefix=isMail?"/api/v2/mail":"/api/v2/auth";
     const path=url.pathname.slice(prefix.length);
     const get=new Set(["/session","/sessions"]);
-    const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable","/recovery/request","/booking/page","/booking/request"]);
+    const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable","/recovery/request","/booking/page","/booking/request","/booking/status","/booking/cancel"]);
     const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard","/ai/settings","/ai/preferences","/ai/run","/account/overview","/account/quota","/account/profile","/account/requests","/account/alias","/account/request/cancel","/account/recovery/enroll","/account/recovery/revoke","/account/password/change","/groupware/collections","/groupware/list","/groupware/create","/groupware/update","/groupware/delete","/groupware/bookings/list","/groupware/bookings/publish","/groupware/bookings/unpublish","/groupware/bookings/confirm","/groupware/bookings/decline"]);
     if(!url.pathname.startsWith(prefix+"/")||(isMail?request.method!=="POST"||!mailPaths.has(path):!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path))))return json({error:"not_found"},404);
     if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
@@ -90,10 +90,12 @@ export function makeHandler(connect,parser) {
       }
       switch(path){
         case "/booking/page":
-        case "/booking/request":{
+        case "/booking/request":
+        case "/booking/status":
+        case "/booking/cancel":{
           if(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes")throw new AuthError("not_found",404);
           const store=bookingStore(env.DB,keys);
-          return json(path.endsWith("/page")?await store.publicPage(body.pageId):await store.request(body));
+          return json(path.endsWith("/page")?await store.publicPage(body.pageId):path.endsWith("/request")?await store.request(body):await store.guestStatus(body,path.endsWith("/cancel")));
         }
         case "/recovery/request":{
           await auth.recoveryRate(ip);

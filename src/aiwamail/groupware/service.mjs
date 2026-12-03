@@ -23,7 +23,7 @@ export function groupwareService({auth,dav,bookings,env,now=Date.now}){
       await authorize();return bookings.publish(g,body.title,body.collectionId,free);
      }
      case "/groupware/bookings/unpublish":return bookings.unpublish(g);
-     case "/groupware/bookings/confirm":return confirmBooking(g,body.id,bookings,dav,authorize);
+     case "/groupware/bookings/confirm":if(env.AIWAMAIL_DAV_WRITE_TEST!=="yes")bad("dav_write_disabled",403);return confirmBooking(g,body.id,bookings,dav,authorize);
      case "/groupware/bookings/decline":return bookings.decline(g,body.id);
      default:bad("not_found",404);
     }

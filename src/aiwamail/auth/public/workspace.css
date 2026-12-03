@@ -14,3 +14,5 @@ label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;font-we
 .ai-panel{border:1px solid var(--line);border-radius:14px;background:var(--accent2);padding:16px;display:grid;gap:12px}.ai-output{display:grid;gap:12px;overflow-wrap:anywhere}.ai-output .body,.ai-panel .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}.ai-panel button{align-self:start}
 
 .quota-meter{width:100%;height:12px;accent-color:#176b70;border:0;border-radius:12px;overflow:hidden}.status-row strong{overflow-wrap:anywhere}
+
+.booking-guest{max-width:680px;min-height:100dvh;margin:auto}.status-row .body{white-space:pre-wrap;overflow-wrap:anywhere}

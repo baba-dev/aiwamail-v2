@@ -27,8 +27,10 @@ export function intelligenceService({auth,store,backend,parser,env,fetcher=fetch
   const c=await auth.intelligenceContext(token);
   if(path==="/ai/settings")return {...await store.settings(c),enabled:env.AIWAMAIL_AI_TEST==="yes",centralConfigured:env.GROQ_FREE_CONFIRMED==="yes"&&validKey(env.GROQ_API_KEY),model:MODEL};
   if(path==="/ai/preferences"){
-   if(body.key!==undefined||body.provider==="personal")await auth.intelligenceReauth(token,body,ip);
-   return store.update(c,body);
+   const old=await store.read(c);
+   if(body.provider==="personal"&&(old.provider!=="personal"||body.key!==undefined)&&body.acceptPersonalCharges!==true)bad("ai_personal_charges_confirmation",400);
+   if(body.key!==undefined||body.provider==="personal"&&old.provider!=="personal")await auth.intelligenceReauth(token,body,ip);
+   return store.update(c,body,old.revision);
   }
   if(path!=="/ai/run")bad("not_found",404);
   if(env.AIWAMAIL_AI_TEST!=="yes"||!env.AIWAMAIL_AI_TEST_EMAIL||c.primaryEmail!==env.AIWAMAIL_AI_TEST_EMAIL.toLowerCase())bad("ai_test_not_authorized",403);
@@ -40,6 +42,8 @@ export function intelligenceService({auth,store,backend,parser,env,fetcher=fetch
   const refs=body.sources??[];
   if(!Array.isArray(refs)||refs.length>3)bad("ai_source_limit");
   const selected=refs.map(ref);
+  if(body.task==="auto"&&(text||question||selected.length!==1))bad("invalid_ai_task_input");
+  if(body.task==="rewrite"&&selected.length)bad("invalid_ai_task_input");
   if(new Set(selected.map(x=>JSON.stringify(x))).size!==selected.length)bad("duplicate_ai_source");
   // Validate every grant before opening any socket. No cross-account queries or autonomous search.
   for(const q of selected)await auth.assertGrant(token,q.grantId);

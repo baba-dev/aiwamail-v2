@@ -206,14 +206,15 @@ async function intelligenceSettingsDialog(){
     const provider=field("Inference provider","select");for(const [v,label] of [["central","AiwaMail shared free Groq"],["personal","My own Groq API key"]]){const o=el("option","",label);o.value=v;o.selected=s.provider===v;provider.node.append(o);}
     const key=field("New Groq key (leave empty to retain)","input",{type:"password",autocomplete:"off"});
     const remove=field("Remove saved personal key","input",{type:"checkbox"});
-    const pw=field("MIAB password (required for key changes or personal mode)","input",{type:"password",autocomplete:"current-password"});
+    const charges=field("I accept possible charges on my personal Groq account","input",{type:"checkbox"});
+    const pw=field("MIAB password (required for key changes or switching to personal mode)","input",{type:"password",autocomplete:"current-password"});
     const otp=field("Authenticator code if enabled","input",{maxlength:6,inputmode:"numeric",autocomplete:"one-time-code"});
     const recovery=field("Or MFA recovery code","input",{maxlength:32,autocomplete:"off"});
     const content=el("div","stack",aiDisclosure(),el("p","muted",s.enabled?"Synthetic AI test mode enabled.":"Operator has not enabled AI inference."),el("div","notice","Central key: "+(s.centralConfigured?"configured":"not configured")+" · Personal key: "+(s.hasPersonalKey?"saved":"not saved")+" · Rolling usage: "+s.usage.requests+"/"+s.limits.requests+" requests, "+s.usage.reserved+"/"+s.limits.reserved+" reserved units."),el("p","muted","Personal keys may incur charges on your Groq account. AiwaMail never falls back to another key automatically."));
-    const fields=[consent,automatic,provider,key,remove,pw,otp,recovery];
+    const fields=[consent,automatic,provider,key,remove,charges,pw,otp,recovery];
     content.append(simpleForm(fields,"Save preferences",async()=>{
       if(remove.node.checked&&provider.node.value==="personal")throw new ApiError("ai_key_required",400);
-      const body={consent:consent.node.checked,autoAnalysis:consent.node.checked&&automatic.node.checked,provider:provider.node.value,...(remove.node.checked?{key:null}:key.node.value?{key:key.node.value}:{}),password:pw.node.value,otp:otp.node.value,recoveryCode:recovery.node.value};
+      const body={consent:consent.node.checked,autoAnalysis:consent.node.checked&&automatic.node.checked,provider:provider.node.value,acceptPersonalCharges:charges.node.checked,...(remove.node.checked?{key:null}:key.node.value?{key:key.node.value}:{}),password:pw.node.value,otp:otp.node.value,recoveryCode:recovery.node.value};
       await request("mail/ai/preferences",body);key.node.value="";pw.node.value="";otp.node.value="";recovery.node.value="";autoSeen.clear();autoResult=null;await getAiSettings();modal.close();render();notify("Intelligence preferences saved.");
     }));
     showDialog("Intelligence settings",content);
@@ -222,7 +223,7 @@ async function intelligenceSettingsDialog(){
 async function intelligenceDialog(message){
   if(!session)return;
   const task=field("Task","select");
-  for(const [v,label] of [["summary","Summarize"],["reply","Suggest a reply"],["translation","Translate"],["meeting","Extract meeting details"],["chat","Ask selected mail"],["auto","Analyze urgency and next actions"]]){const o=el("option","",label);o.value=v;task.node.append(o);}
+  for(const [v,label] of [["summary","Summarize"],["reply","Suggest a reply"],["translation","Translate"],["meeting","Extract meeting details"],["chat","Ask selected mail"]]){const o=el("option","",label);o.value=v;task.node.append(o);}
   const language=languageField(),question=field("Question or additional context","textarea",{rows:3,maxlength:500});
   const candidates=message?[message,...rows.filter(x=>messageKey(x)!==messageKey(message)).slice(0,11)]:rows.slice(0,12);
   const boxes=candidates.map((m,i)=>{const b=field((m.headers?.subject??"(No subject)")+" · "+(mailbox(m.grantId)?.email??"Mailbox"),"input",{type:"checkbox"});b.node.checked=!!message&&i===0;return {...b,message:m};});

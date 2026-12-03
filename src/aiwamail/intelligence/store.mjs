@@ -9,9 +9,9 @@ export function intelligenceStore(db,keys,now=Date.now){
  const active=c=>[c.sessionId,c.accountId,now()];
  async function read(c){return await first("SELECT * FROM aw_ai_settings WHERE account_id=? AND "+live,c.accountId,...active(c))??{account_id:c.accountId,consent:0,auto_analysis:0,provider:"central",key_envelope:null,revision:null};}
  async function settings(c){const s=await read(c),t=now();const u=await first("SELECT COUNT(*) requests,COALESCE(SUM(reserved),0) reserved FROM aw_ai_reservations WHERE account_id=? AND created_at>?",c.accountId,t-86400000);return {consent:!!s.consent,autoAnalysis:!!s.auto_analysis,provider:s.provider,hasPersonalKey:!!s.key_envelope,usage:u,limits:{requests:LIMITS.accountRequestsDay,reserved:LIMITS.accountDay},revision:s.revision};}
- async function update(c,body){
+ async function update(c,body,expectedRevision){
   if(typeof body.consent!=="boolean"||typeof body.autoAnalysis!=="boolean"||!["central","personal"].includes(body.provider)||body.autoAnalysis&&!body.consent)bad("invalid_ai_settings");
-  const old=await read(c);let encrypted=old.key_envelope;
+  const old=await read(c);if(old.revision!==expectedRevision)bad("ai_settings_changed",409);let encrypted=old.key_envelope;
   if(body.key!==undefined){if(body.key===null)encrypted=null;else{if(!validKey(body.key))bad("invalid_ai_key");encrypted=await seal(keys,scope(c.accountId),body.key);}}
   if(body.provider==="personal"&&!encrypted)bad("ai_key_required");
   const revision=randomToken(16);

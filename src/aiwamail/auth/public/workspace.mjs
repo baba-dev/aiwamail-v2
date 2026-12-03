@@ -1,6 +1,6 @@
 import {arabic} from "./arabic.mjs";
 import {mailFrame} from "./safe-html.mjs";
-import {api,ApiError,messageRef,messageKey,mergeMessages,newKey,addresses,deliveryActions,bytesLabel} from "./client.mjs";
+import {api,ApiError,messageRef,messageKey,mergeMessages,newKey,newOperationKey,addresses,deliveryActions,bytesLabel} from "./client.mjs";
 const app=document.querySelector("#app"),modal=document.querySelector("#modal"),announce=document.querySelector("#announce");
 const dictionary={"Sign in":"تسجيل الدخول","Email address":"البريد الإلكتروني","Password":"كلمة المرور","Your mail, in focus.":"بريدك، في مكان واحد.","Compose":"رسالة جديدة","Mail":"البريد","Folders":"المجلدات","Account":"الحساب","Outbox":"البريد الصادر","All inboxes":"كل صناديق الوارد","Search":"بحث","Refresh":"تحديث","Inbox":"الوارد","Load more":"تحميل المزيد","Back":"رجوع","Close":"إغلاق","Reply":"رد","Reply all":"رد للجميع","Forward":"إعادة توجيه","Star":"تمييز","Unstar":"إلغاء التمييز","Mark read":"تحديد كمقروء","Mark unread":"تحديد كغير مقروء","Trash":"المهملات","Move":"نقل","Copy":"نسخ","Download":"تنزيل","Sign out":"تسجيل الخروج","Link mailbox":"ربط صندوق بريد","Theme":"المظهر","Language":"اللغة","Send":"إرسال","Save draft":"حفظ مسودة","Subject":"الموضوع","Message":"الرسالة","From":"من","To":"إلى","Cancel":"إلغاء","Check status":"تحقق من الحالة","Install app":"تثبيت التطبيق","No messages in this window":"لا توجد رسائل في هذه المجموعة","Choose a message":"اختر رسالة","New folder":"مجلد جديد","Rename folder":"إعادة تسمية المجلد","Sessions":"الجلسات","Security":"الأمان"};
 const pref=(key,fallback)=>{try{return localStorage.getItem(key)||fallback;}catch{return fallback;}};
@@ -166,7 +166,7 @@ function composeDialog(context){
   const forwarding=forwards.length?el("div","sectionline",el("h3","",tr("Original attachments")),el("small","muted",tr("Select only files to forward. Combined limit 256 KiB.")),forwards.map(x=>x.wrap)):null;
   const status=el("p","notice",tr("Sending follows the operator recipient allowlist. Saving creates a new text revision. The original stays until you discard it. Attachments cannot be saved to drafts yet."));
   const error=el("p","error");error.setAttribute("role","alert");
-  const idempotencyKey=newKey();let frozen=null,operation=null,busy=false;
+  const idempotencyKey=newOperationKey();let frozen=null,operation=null,busy=false;
   const fields=[from,to,cc,bcc,subject,text,file,...forwards];
   async function payload(){
     const files=Array.from(file.node.files??[]),selected=forwards.filter(x=>x.node.checked);if(files.length+selected.length>5||files.reduce((a,b)=>a+b.size,0)+selected.reduce((a,b)=>a+b.size,0)>256*1024)throw new ApiError("attachment_limit",413);

@@ -9,7 +9,7 @@ add(AUTH,"POST",["/login","/logout"],"core");
 add(AUTH,"POST",["/link","/unlink","/revoke","/mfa/start","/mfa/confirm","/mfa/disable"],"core",4096,true);
 add(AUTH,"POST",["/recovery/request"],"recoveryRequest");
 add(AUTH,"POST",["/booking/page","/booking/request"],"bookingAdmission");
-add(AUTH,"POST",["/booking/status","/booking/cancel"],"booking");
+add(AUTH,"POST",["/booking/status","/booking/cancel"],"core");
 add(MAIL,"POST",["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/compose/context"],"core");
 add(MAIL,"POST",["/draft/create"],"core",32768);
 add(MAIL,"POST",["/delivery/queue"],"deliveryWrite",128*1024);

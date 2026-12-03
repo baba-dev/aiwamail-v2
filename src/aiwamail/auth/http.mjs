@@ -93,7 +93,7 @@ export function makeHandler(connect,parser) {
         case "/booking/request":
         case "/booking/status":
         case "/booking/cancel":{
-          if(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes")throw new AuthError("not_found",404);
+          if((path.endsWith("/page")||path.endsWith("/request"))&&(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes"))throw new AuthError("not_found",404);
           const store=bookingStore(env.DB,keys);
           return json(path.endsWith("/page")?await store.publicPage(body.pageId):path.endsWith("/request")?await store.request(body):await store.guestStatus(body,path.endsWith("/cancel")));
         }

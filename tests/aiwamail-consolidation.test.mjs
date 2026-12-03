@@ -15,7 +15,7 @@ test("all registered routes have exact methods, bounded bodies and default-deny 
   assert.equal(matchRoute(r.method==="GET"?"POST":"GET",new URL(base+r.url),enabled),null);
   assert.equal(matchRoute(r.method,new URL(base+r.url+"?x=1"),enabled),null);
   assert.equal(matchRoute(r.method,new URL(base+r.url),{}),features({})[r.feature]?r:null);
-  assert.ok(r.max>=0&&r.max<=131072);
+  assert.ok(r.max>=0&&r.max<=524288);
   if(r.isMail)assert.equal(r.authenticated,true);
  }
  for(const name of ["drive","teams","mcp","jmap","admin","signup"])assert.equal(features({...enabled,[name]:"yes"})[name],false);

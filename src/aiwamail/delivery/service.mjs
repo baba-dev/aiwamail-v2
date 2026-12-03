@@ -1,10 +1,12 @@
+import {deliveryAllowed} from "./admission.mjs";
+import {MAX_ATTACHMENT_BYTES} from "../mail/limits.mjs";
 import {normalizeCompose} from "./compose.mjs";
 import {bad,validGrant,ref} from "../mail/contract.mjs";
 import {parseMessage} from "../mail/mime.mjs";
-export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env,now=Date.now}){
+export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env,reserveSmtp,now=Date.now}){
   // Local test profile: explicit operator switch and a single fixed synthetic mailbox.
   function testOnly(g,payload){
-    if(env.MIAB_DELIVERY_TEST_SEND!=="yes"||typeof env.MIAB_DELIVERY_TEST_EMAIL!=="string"||g.email!==env.MIAB_DELIVERY_TEST_EMAIL.toLowerCase()||payload.recipients.some(x=>x!==g.email))bad("test_delivery_not_authorized",403);
+    if(!deliveryAllowed(env,g,payload))bad("test_delivery_not_authorized",403);
   }
   async function use(token,body,op){
     if(!validGrant(body.grantId))bad("invalid_grant");
@@ -20,7 +22,7 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
     await authorize();
     const claimed=await ledger.claimSend(g,id);
     if(!claimed)return ledger.publicRow(await ledger.settle(g,id));
-    const result=await submit(g,payload,async()=>{await authorize();await ledger.armSend(g,id,claimed.claim);});
+    const result=await submit(g,payload,async()=>{await authorize();if(reserveSmtp)await reserveSmtp(g,payload.recipients.length);await ledger.armSend(g,id,claimed.claim);});
     const final=await ledger.finishSend(g,id,claimed.claim,result);
     // Persist SMTP acceptance first. Sent is deliberately an independent explicit call.
     return ledger.publicRow(final);
@@ -56,9 +58,9 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
             const mail=await parseMessage(await backend.raw(g,source),parser);
             const parts=indexes.map(i=>{
               const part=mail.attachments[i];
-              if(!part||part.size>48*1024)bad("attachment_limit",413);
+              if(!part||part.size>MAX_ATTACHMENT_BYTES)bad("attachment_limit",413);
               let binary="";for(const byte of part.content)binary+=String.fromCharCode(byte);
-              const name=part.name.replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,100);
+              const name=part.name.replace(/[\x00-\x1f\x7f/\\]/g,"_").slice(0,100);
               return {name:!name||name==="."||name===".."?"attachment.bin":name,base64:btoa(binary)};
             });
             if(input.attachments!==undefined&&!Array.isArray(input.attachments))bad("invalid_attachments");

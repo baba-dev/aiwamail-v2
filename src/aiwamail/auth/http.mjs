@@ -1,3 +1,5 @@
+import {smtpBudget} from "../delivery/admission.mjs";
+import {draftOperations} from "../mail/drafts.mjs";
 import {matchRoute,sessionFeatures,localOrigin,d1Only,pilotMailbox} from "./policy.mjs";
 import { authService,AuthError } from "./service.mjs";
 import { makeKeys } from "./crypto.mjs";
@@ -55,7 +57,7 @@ export function makeHandler(connect,parser) {
       // Mandatory perimeter limiter before D1. Local profile intentionally has one source IP.
       const {success}=await env.AUTH_RATE_LIMIT.limit({key:"local-auth"});
       if(!success)throw new AuthError("rate_limited",429);
-      const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY);
+      const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY,env.AIWAMAIL_ENCRYPTION_KEY??env.AIWAMAIL_AUTH_KEY,env.AIWAMAIL_PREVIOUS_ENCRYPTION_KEY??null);
       const verify=makeVerifier(connect,env.MIAB_AUTH_HOST);
       const auth=authService({db:env.DB,keys,verify:input=>pilotMailbox(env,input.email)?verify(input):Promise.resolve("denied")});
       const ip="local-test";
@@ -81,10 +83,10 @@ export function makeHandler(connect,parser) {
           return json(await service.dispatch(path,token,body,ip));
         }
         if(path.startsWith("/delivery/")){
-          const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
+          const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),reserveSmtp:smtpBudget(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
           return json(await service.dispatch(path,token,body));
         }
-        const service=mailService({auth,backend,cache:mailCache(env.DB,keys),parser});
+        const service=mailService({auth,backend,cache:mailCache(env.DB,keys),parser,drafts:draftOperations(env.DB,keys)});
         const result=await service.dispatch(path,token,body);
         return result instanceof Response?result:json(result);
       }

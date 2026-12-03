@@ -5,11 +5,11 @@ import {readFile} from "node:fs/promises";
 import {chromium} from "@playwright/test";
 const root=new URL("../src/aiwamail/auth/public/",import.meta.url);
 const types={html:"text/html; charset=utf-8",mjs:"text/javascript; charset=utf-8",js:"text/javascript; charset=utf-8",css:"text/css; charset=utf-8",svg:"image/svg+xml",png:"image/png",webmanifest:"application/manifest+json"};
-const assets=new Set(["index.html","workspace.css","workspace.mjs","client.mjs","icon.svg","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","sw.js","offline.html"]);
+const assets=new Set(["index.html","workspace.css","workspace.mjs","client.mjs","safe-html.mjs","arabic.mjs","icon.svg","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","sw.js","offline.html"]);
 const server=createServer(async(req,res)=>{
   const name=new URL(req.url,"http://localhost").pathname.slice(1)||"index.html";
   if(!assets.has(name)){res.writeHead(404);res.end();return;}
-  try{const content=await readFile(new URL(name,root));res.writeHead(200,{"Content-Type":types[name.split(".").at(-1)],"Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});res.end(content);}
+  try{const content=await readFile(new URL(name,root));res.writeHead(200,{"Content-Type":types[name.split(".").at(-1)],"Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self'"});res.end(content);}
   catch{res.writeHead(404);res.end();}
 });
 await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
@@ -33,7 +33,7 @@ try{
     if(!logged)return respond({error:"unauthenticated"},401);
     if(p.endsWith("/auth/session"))return respond(session);
     if(p.endsWith("/mail/unified"))return respond({items:[mail],mailboxes:[{grantId:grant,nextCursor:null}],omittedGrantIds:[]});
-    if(p.endsWith("/mail/message"))return respond({...mail,subject:"Synthetic message",from:{name:"Example Sender",address:"sender@example.com"},to:[{address:session.primaryEmail}],text:"<script>window.bad=true</script> Private synthetic text",attachments:[]});
+    if(p.endsWith("/mail/message"))return respond({...mail,subject:"Synthetic message",from:{name:"Example Sender",address:"sender@example.com"},to:[{address:session.primaryEmail}],text:"<script>window.bad=true</script> Private synthetic text",html:'<p>Safe formatted text</p><img src="https://tracker.invalid/pixel"><script>window.bad=true</script>',attachments:[]});
     if(p.endsWith("/delivery/queue")){queued.push(body);return respond({id,state:"queued",sentState:"none"});}
     if(p.endsWith("/delivery/send")){sends++;return respond({id,state:"unknown",sentState:"none"});}
     if(p.endsWith("/delivery/list"))return respond({items:[{id,state:"unknown",sentState:"none",messageId:"<test@example.com>",createdAt:Date.now(),notBefore:0,payloadAvailable:true}]});
@@ -49,6 +49,10 @@ try{
   await page.getByText("Private synthetic text",{exact:false}).waitFor();
   assert.equal(await page.evaluate(()=>window.bad),undefined);
   assert.equal(await page.locator(".letter script").count(),0);
+  await page.getByRole("button",{name:"Show formatted message",exact:true}).click();
+  await page.frameLocator('iframe.mail-html').getByText('Safe formatted text').waitFor();
+  assert.equal(await page.frameLocator('iframe.mail-html').locator('img,script,a,form').count(),0);
+  assert.equal(await page.locator('iframe.mail-html').getAttribute('sandbox'),'');
   await page.getByRole("button",{name:"Compose",exact:true}).first().click();
   await page.getByLabel("To",{exact:true}).fill(session.primaryEmail);
   await page.getByLabel("Subject",{exact:true}).fill("Synthetic send");
@@ -70,6 +74,15 @@ try{
   await page.getByRole("dialog").getByRole("button",{name:"Sign out",exact:true}).click();
   await page.getByRole("button",{name:"Sign in",exact:true}).waitFor();
   assert.equal(await page.getByText("Private synthetic text",{exact:false}).count(),0);
+  await page.getByRole("button",{name:"العربية",exact:true}).click();
+  await page.getByRole("button",{name:"تسجيل الدخول",exact:true}).waitFor();
+  assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
+  await page.getByLabel('رمز تطبيق المصادقة (إن كان مفعّلاً)',{exact:true}).count();
+  for(const width of [360,768,1440]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'horizontal overflow at '+width);
+  }
+  await page.getByRole("button",{name:"English",exact:true}).click();
   const cacheKeys=await page.evaluate(async()=>{const entries=[];for(const name of await caches.keys()){const c=await caches.open(name);for(const request of await c.keys())entries.push(new URL(request.url).pathname);}return entries;});
   assert.ok(cacheKeys.every(x=>["/offline.html","/workspace.css","/icon.svg"].includes(x)));
   assert.deepEqual(errors,[]);

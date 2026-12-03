@@ -2,7 +2,7 @@ import {randomToken} from "../auth/crypto.mjs";
 import {AuthError} from "../auth/service.mjs";
 import {bad,ref,page,folder,validGrant,flagChange,searchTerm} from "./contract.mjs";
 import {parseMessage,draftMime,attachmentResponse} from "./mime.mjs";
-export function mailService({auth,backend,cache,parser}){
+export function mailService({auth,backend,cache,parser,drafts}){
   async function use(token,id,operation){
     if(!validGrant(id))bad("invalid_grant");
     try{
@@ -81,6 +81,9 @@ export function mailService({auth,backend,cache,parser}){
         if(!parsed.messageId)bad("reply_identity_unavailable",409);
         input.parentMessageId=parsed.messageId;
       }
+      // Validate before reserving a durable APPEND fence.
+      draftMime(g,input,"0".repeat(32));
+      if(drafts)return drafts.save(g,body.idempotencyKey,input,(id,created)=>backend.appendDraft(g,draftMime(g,input,id,new Date(created)),authorize));
       const id=randomToken(16),raw=draftMime(g,input,id);
       return {...await backend.appendDraft(g,raw,authorize),draftMessageId:"<aiwamail-draft-"+id+"@"+g.email.split("@")[1]+">"};
     });
@@ -100,6 +103,16 @@ export function mailService({auth,backend,cache,parser}){
       case "/folder/create":return use(token,body.grantId,(g,authorize)=>backend.createFolder(g,body.name,authorize));
       case "/draft/create":return draft(token,body);
       case "/compose/context":{
+        if(body.mode==="draft"){
+        const q=ref(body);
+        return use(token,q.grantId,async g=>{
+          const mail=await parseMessage(await backend.openDraft(g,q),parser);
+          // Refuse to silently discard unsupported rich content or attachments.
+          if(mail.attachments.length||mail.htmlAvailable||mail.textTruncated||mail.text===null)bad("draft_edit_unsupported",409);
+          return {source:q,mode:"draft",to:mail.to,cc:mail.cc,bcc:mail.bcc,subject:mail.subject??"",quotedText:mail.text};
+        });
+      }
+
         const q=ref(body);
         if(!["reply","reply-all","forward"].includes(body.mode))bad("invalid_compose_mode");
         return use(token,q.grantId,async g=>{

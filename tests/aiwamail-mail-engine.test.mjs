@@ -143,8 +143,8 @@ test("mail API rejects foreign grants before sockets or cache writes; unified ha
 test("remote login denial is mapped to a scoped reauthentication requirement",async()=>{
   const f=fixture({deny:true});await denied(f.backend.folders(grant),"mailbox_reauth_required");assert.equal(f.closed,1);
 });
-test("MIME API returns text and attachments, not active HTML; hostile shape rejected",async()=>{
+test("MIME API bounds untrusted HTML for the isolated reader; hostile shape rejected",async()=>{
   const result=await parseMessage(enc.encode(raw),async()=>({subject:"Sample",text:"hello",html:"<script>bad()</script>",attachments:[{filename:"file.html",mimeType:"text/html",content:enc.encode("payload")}]}));
-  assert.equal(result.text,"hello");assert.equal(result.htmlAvailable,true);assert.equal(result.html,undefined);assert.equal(result.attachments[0].size,7);
+  assert.equal(result.text,"hello");assert.equal(result.htmlAvailable,true);assert.equal(result.html,"<script>bad()</script>");assert.equal(result.attachments[0].size,7);
   await denied(parseMessage(enc.encode("x".repeat(34000)+"\r\n\r\n"),async()=>assert.fail()),"mime_limit");
 });

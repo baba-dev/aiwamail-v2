@@ -12,7 +12,7 @@ add(AUTH,"POST",["/booking/page","/booking/request"],"bookingAdmission");
 add(AUTH,"POST",["/booking/status","/booking/cancel"],"core");
 add(MAIL,"POST",["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/compose/context"],"core");
 add(MAIL,"POST",["/draft/create"],"core",32768);
-add(MAIL,"POST",["/delivery/queue"],"deliveryWrite",128*1024);
+add(MAIL,"POST",["/delivery/queue"],"deliveryWrite",512*1024);
 add(MAIL,"POST",["/delivery/send","/delivery/sent"],"deliveryWrite");
 add(MAIL,"POST",["/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard"],"core");
 add(MAIL,"POST",["/ai/settings","/ai/preferences"],"aiSettings");
@@ -34,7 +34,7 @@ export function features(env){
  const davWrite=dav&&yes(env,"AIWAMAIL_DAV_WRITE_TEST");
  const booking=dav&&yes(env,"AIWAMAIL_BOOKING_TEST");
  const accountRequests=yes(env,"AIWAMAIL_ACCOUNT_TEST")&&email(env.AIWAMAIL_ACCOUNT_TEST_EMAIL);
- return Object.freeze({core:true,deliveryWrite:yes(env,"MIAB_DELIVERY_TEST_SEND")&&email(env.MIAB_DELIVERY_TEST_EMAIL),aiSettings:true,ai:yes(env,"AIWAMAIL_AI_TEST")&&email(env.AIWAMAIL_AI_TEST_EMAIL),accountRequests,recoveryRequest:true,password:accountRequests&&yes(env,"MIAB_PASSWORD_CHANGE_ENABLED"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite,drive:false,teams:false,mcp:false,jmap:false,admin:false,signup:false});
+ return Object.freeze({core:true,deliveryWrite:(yes(env,"MIAB_DELIVERY_TEST_SEND")&&email(env.MIAB_DELIVERY_TEST_EMAIL))||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&typeof env.AIWAMAIL_DELIVERY_RECIPIENTS==="string"),aiSettings:true,ai:yes(env,"AIWAMAIL_AI_TEST")&&email(env.AIWAMAIL_AI_TEST_EMAIL),accountRequests,recoveryRequest:true,password:accountRequests&&yes(env,"MIAB_PASSWORD_CHANGE_ENABLED"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite,drive:false,teams:false,mcp:false,jmap:false,admin:false,signup:false});
 }
 export function matchRoute(method,url,env){
  // Reject query parameters on the JSON API to avoid unreviewed inputs and secret leakage.
@@ -56,11 +56,11 @@ export function sessionFeatures(env,session){
  const flags=features(env),mailboxes=session.mailboxes??[];
  const has=k=>typeof env[k]==="string"&&mailboxes.some(m=>m.email===env[k].toLowerCase());
  const primary=k=>typeof env[k]==="string"&&session.primaryEmail===env[k].toLowerCase();
- return {...flags,deliveryWrite:flags.deliveryWrite&&has("MIAB_DELIVERY_TEST_EMAIL"),ai:flags.ai&&primary("AIWAMAIL_AI_TEST_EMAIL"),accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav:flags.dav&&has("AIWAMAIL_DAV_TEST_EMAIL"),davWrite:flags.davWrite&&has("AIWAMAIL_DAV_TEST_EMAIL"),booking:flags.booking&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingAdmission:flags.bookingAdmission&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingConfirm:flags.bookingConfirm&&primary("AIWAMAIL_DAV_TEST_EMAIL")};
+ return {...flags,deliveryWrite:flags.deliveryWrite&&(has("MIAB_DELIVERY_TEST_EMAIL")||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&mailboxes.some(m=>pilotMailbox(env,m.email)))),ai:flags.ai&&primary("AIWAMAIL_AI_TEST_EMAIL"),accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav:flags.dav&&has("AIWAMAIL_DAV_TEST_EMAIL"),davWrite:flags.davWrite&&has("AIWAMAIL_DAV_TEST_EMAIL"),booking:flags.booking&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingAdmission:flags.bookingAdmission&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingConfirm:flags.bookingConfirm&&primary("AIWAMAIL_DAV_TEST_EMAIL")};
 }
 
 export function pilotMailbox(env,email){
  if(typeof env.AIWAMAIL_PILOT_MAILBOXES!=="string"||typeof email!=="string")return false;
  const allowed=env.AIWAMAIL_PILOT_MAILBOXES.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);
- return allowed.length<=100&&allowed.every(v=>/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(v))&&allowed.includes(email.toLowerCase());
+ return allowed.length<=100&&new Set(allowed).size===allowed.length&&new Set(allowed.map(x=>x.split("@")[1])).size<=15&&allowed.every(v=>/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(v))&&allowed.includes(email.toLowerCase());
 }

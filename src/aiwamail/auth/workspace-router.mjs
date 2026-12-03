@@ -1,6 +1,6 @@
 import {localOrigin} from "./policy.mjs";
-const ASSETS=new Set(["/","/index.html","/workspace.css","/workspace.mjs","/client.mjs","/icon.svg","/icon-192.png","/icon-512.png","/icon-maskable.png","/manifest.webmanifest","/sw.js","/offline.html"]);
-const CSP="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
+const ASSETS=new Set(["/","/index.html","/workspace.css","/workspace.mjs","/client.mjs","/safe-html.mjs","/arabic.mjs","/icon.svg","/icon-192.png","/icon-512.png","/icon-maskable.png","/manifest.webmanifest","/sw.js","/offline.html"]);
+const CSP="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; frame-src 'self'";
 export function workspaceRouter(api){
   return async(request,env)=>{
     const url=new URL(request.url);

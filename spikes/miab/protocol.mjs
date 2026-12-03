@@ -1,3 +1,4 @@
+import {MAX_PAYLOAD_BYTES} from "../../src/aiwamail/mail/limits.mjs";
 // A1 synthetic-only protocol spike. Not an application mail engine.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -125,6 +126,15 @@ class Imap {
   async command(command) {
     const tag = "A"+(++this.seq);
     await this.wire.write(tag+" "+command+"\r\n");
+    return (await this.frames(tag)).frames;
+  }
+  async searchUtf8(low,high,term) {
+    if(!Number.isSafeInteger(low)||!Number.isSafeInteger(high)||low<1||high<low||high>4294967295||typeof term!=="string"||encoder.encode(term).length>480||/[\x00-\x1f\x7f]/.test(term))fail("invalid_search");
+    const tag="A"+(++this.seq);
+    await this.wire.write(tag+" UID SEARCH CHARSET UTF-8 UID "+low+":"+high+" TEXT {"+encoder.encode(term).length+"}\r\n");
+    const response=await this.frames(tag,true);
+    if(!response.continuation)fail("imap_search_no_continuation");
+    await this.wire.write(term+"\r\n");
     return (await this.frames(tag)).frames;
   }
   async login(config) {
@@ -298,7 +308,7 @@ export async function withImapConnection(connect,config,operation,limits={}) {
 export async function submitSmtp(connect,config,payload,beforeData) {
   let wire,armed=false;
   const validAddress=v=>typeof v==="string"&&v.length<=254&&!/[\s\x00-\x1f\x7f]/.test(v)&&/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(v);
-  if(!validAddress(config.email)||!Array.isArray(payload.recipients)||payload.recipients.length<1||payload.recipients.length>25||!payload.recipients.every(validAddress)||typeof payload.raw!=="string"||!payload.raw.endsWith("\r\n")||encoder.encode(payload.raw).length>128*1024||/[^\x20-\x7e\r\n\t]/.test(payload.raw)||/\r(?!\n)|(?<!\r)\n/.test(payload.raw))return {state:"failed_safe",code:"invalid_payload"};
+  if(!validAddress(config.email)||!Array.isArray(payload.recipients)||payload.recipients.length<1||payload.recipients.length>25||!payload.recipients.every(validAddress)||typeof payload.raw!=="string"||!payload.raw.endsWith("\r\n")||encoder.encode(payload.raw).length>MAX_PAYLOAD_BYTES||/[^\x20-\x7e\r\n\t]/.test(payload.raw)||/\r(?!\n)|(?<!\r)\n/.test(payload.raw))return {state:"failed_safe",code:"invalid_payload"};
   try{
     wire=await openWire(connect,config.host,465,Date.now()+20_000);
     await smtpAuth(wire,config);

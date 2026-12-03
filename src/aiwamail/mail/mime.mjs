@@ -5,7 +5,7 @@ function preflight(bytes){
   let lines=0,boundaries=0,headerEnd=false;
   for(let i=0,start=0;i<bytes.length;i++){
     if(bytes[i]!==10)continue;
-    if(++lines>20000)bad("mime_limit",413);
+    if(++lines>100000)bad("mime_limit",413);
     if(!headerEnd&&i>32768)bad("mime_limit",413);
     if(i-start<=1)headerEnd=true;
     if(bytes[start]===45&&bytes[start+1]===45&&++boundaries>200)bad("mime_limit",413);
@@ -28,8 +28,8 @@ export async function parseMessage(bytes,parser){
     return {index,name:bounded(x.filename,180)||"attachment-"+(index+1),size:content.byteLength,type:bounded(x.mimeType,120)||"application/octet-stream",content};
   });
   const text=bounded(mail.text,100000);
-  // HTML is never returned/rendered in C. HTML-only messages can be downloaded as EML.
-  return {subject:bounded(mail.subject),from:mail.from?addresses([mail.from])[0]:null,to:addresses(mail.to),cc:addresses(mail.cc),replyTo:addresses(mail.replyTo),messageId:bounded(mail.messageId),inReplyTo:bounded(mail.inReplyTo),references:bounded(mail.references,2048),text,htmlAvailable:!!mail.html,textTruncated:typeof mail.text==="string"&&mail.text.length>100000,attachments};
+  // Untrusted HTML is bounded and rendered only by the isolated allowlist reader.
+  return {subject:bounded(mail.subject),from:mail.from?addresses([mail.from])[0]:null,to:addresses(mail.to),cc:addresses(mail.cc),bcc:addresses(mail.bcc),replyTo:addresses(mail.replyTo),messageId:bounded(mail.messageId),inReplyTo:bounded(mail.inReplyTo),references:bounded(mail.references,2048),text,html:bounded(mail.html,100000),htmlAvailable:!!mail.html,textTruncated:typeof mail.text==="string"&&mail.text.length>100000,attachments};
 }
 const emailPattern=/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i;
 function recipients(value){

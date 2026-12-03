@@ -1,20 +1,31 @@
 // No dependencies beyond Web Crypto. Credential data never leaves the server.
 const utf8 = new TextEncoder();
 const text = new TextDecoder("utf-8", {fatal:true});
-const hex = bytes => Array.from(bytes, b=>b.toString(16).padStart(2,"0")).join("");
+const digits=new TextEncoder().encode("0123456789abcdef");
+const hex = bytes => {
+  const out=new Uint8Array(bytes.length*2);
+  for(let i=0;i<bytes.length;i++){out[i*2]=digits[bytes[i]>>>4];out[i*2+1]=digits[bytes[i]&15];}
+  return new TextDecoder().decode(out);
+};
 const unhex = value => {
-  if (typeof value !== "string" || value.length % 2 || /[^a-f0-9]/i.test(value)) throw new Error("invalid_hex");
-  return Uint8Array.from(value.match(/../g) ?? [], x=>parseInt(x,16));
+  if(typeof value!=="string"||value.length%2||/[^a-f0-9]/i.test(value))throw new Error("invalid_hex");
+  const out=new Uint8Array(value.length/2);
+  const nibble=c=>c<=57?c-48:(c|32)-87;
+  for(let i=0;i<out.length;i++)out[i]=(nibble(value.charCodeAt(i*2))<<4)|nibble(value.charCodeAt(i*2+1));
+  return out;
 };
 export const randomToken = (bytes=32) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
 export async function digest(value) {return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",utf8.encode(value))));}
-export async function makeKeys(root) {
+export async function makeKeys(root,encryptionRoot=root,previousEncryptionRoot=null) {
   if(typeof root!=="string" || root.length!==64 || /[^a-f0-9]/i.test(root)) throw new Error("invalid_auth_key");
   const material=await crypto.subtle.importKey("raw",unhex(root),"HKDF",false,["deriveKey"]);
   const params=info=>({name:"HKDF",hash:"SHA-256",salt:utf8.encode("aiwamail-auth-v1"),info:utf8.encode(info)});
   const encrypt=await crypto.subtle.deriveKey(params("credential-encryption"),material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
   const rate=await crypto.subtle.deriveKey(params("rate-key"),material,{name:"HMAC",hash:"SHA-256",length:256},false,["sign"]);
-  return {encrypt,rate};
+  // Keep keyed hashes stable across encryption rotations: they protect replay fences.
+  const active=encryptionRoot===root?encrypt:(await makeKeys(encryptionRoot)).encrypt;
+  const previous=previousEncryptionRoot===null?null:(await makeKeys(previousEncryptionRoot)).encrypt;
+  return {encrypt:active,rate,previous};
 }
 export async function rateKey(keys,kind,value) {
   return hex(new Uint8Array(await crypto.subtle.sign("HMAC",keys.rate,utf8.encode(JSON.stringify([kind,value])))));
@@ -28,7 +39,9 @@ export async function seal(keys,scope,value) {
 export async function unseal(keys,scope,value,maxHex=4096) {
   const parts=typeof value==="string"?value.split("."):[];
   if(parts.length!==3 || parts[0]!=="v1" || parts[1].length!==24 || parts[2].length<32 || parts[2].length>maxHex) throw new Error("invalid_envelope");
-  return text.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unhex(parts[1]),additionalData:aad(scope),tagLength:128},keys.encrypt,unhex(parts[2])));
+  const params={name:"AES-GCM",iv:unhex(parts[1]),additionalData:aad(scope),tagLength:128};
+  try{return text.decode(await crypto.subtle.decrypt(params,keys.encrypt,unhex(parts[2])));}
+  catch(error){if(!keys.previous)throw error;return text.decode(await crypto.subtle.decrypt(params,keys.previous,unhex(parts[2])));}
 }
 const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export function base32(bytes) {

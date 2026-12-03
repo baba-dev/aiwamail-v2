@@ -45,6 +45,12 @@ export default function DomainDnsDetails({
 	const manualRecords = domain.zoneId === "manual"
 		? dns.routing.missing.filter((record) => record.type === "MX" ? setupRecords.includes("mx") : !record.content?.startsWith("v=spf1") || setupRecords.includes("spf"))
 		: [];
+	// DNS view records may omit type/name; do not render an incomplete record as a valid DNS instruction.
+	const manualTableRecords = manualRecords.flatMap((record) =>
+		typeof record.type === "string" && typeof record.name === "string"
+			? [toDnsTableRecord({ ...record, type: record.type, name: record.name })]
+			: [],
+	);
 	const viaCloudflare = sendsThroughCloudflare(platform);
 	const subdomain = dns.sendingSubdomain;
 	const sendingOk = platform.mailer === "smtp" || (platform.mailer !== "none" && (subdomain ? dns.sendingEnabled : manual && domain.sendingEnabled));
@@ -152,8 +158,8 @@ export default function DomainDnsDetails({
 							{t("domains.manualDnsNote")}
 						</p>
 					)}
-					{manualRecords.length > 0 && (
-						<DnsRecordTable className="mt-2" rowClassName="bg-neutral-50" hostname={domain.hostname} records={manualRecords.map(toDnsTableRecord)} />
+					{manualTableRecords.length > 0 && (
+						<DnsRecordTable className="mt-2" rowClassName="bg-neutral-50" hostname={domain.hostname} records={manualTableRecords} />
 					)}
 					{setupMessage && <p role="alert" className="text-xs text-red-600">{setupMessage}</p>}
 				</section>

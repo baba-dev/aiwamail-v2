@@ -8,6 +8,8 @@ import {fileURLToPath} from "node:url";
 import {createServer} from "node:net";
 import {once} from "node:events";
 import {setTimeout as sleep} from "node:timers/promises";
+import {chromium} from "@playwright/test";
+import {networkInterfaces} from "node:os";
 import {makeKeys,seal,digest,randomToken} from "../src/aiwamail/auth/crypto.mjs";
 import {ROUTES,features} from "../src/aiwamail/auth/policy.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url)),config="src/aiwamail/auth/wrangler.jsonc";
@@ -25,8 +27,10 @@ function command(args){
 }
 const audit=spawnSync(process.execPath,["scripts/check-aiwamail-workspace.mjs"],{cwd:root,env,stdio:"inherit",timeout:30000});
 assert.equal(audit.status,0);
+// Fail clearly on a host that cannot enumerate network interfaces; never shim workerd networking.
+try{networkInterfaces();}catch(e){throw new Error("Runner cannot enumerate network interfaces; use a supported Linux runner for real workerd smoke",{cause:e});}
 const port=createServer();port.listen(8790,"127.0.0.1");await once(port,"listening");await new Promise((ok,fail)=>port.close(e=>e?fail(e):ok()));
-const temp=await mkdtemp(resolve(tmpdir(),"aiwamail-j1-"));let child;
+const temp=await mkdtemp(resolve(tmpdir(),"aiwamail-j1-"));let child,browser;
 try{
  const persist=resolve(temp,"state"),rootKey=randomToken(),keys=await makeKeys(rootKey),now=Date.now();
  const accounts=await Promise.all(["alice","bob"].map(async name=>{
@@ -62,7 +66,7 @@ try{
  }
  const api=(path,body,account,status=200,headers={})=>request("/api/v2/"+path,{method:body===undefined?"GET":"POST",body,account,status,headers});
  const html=await request("/");assert.match(await html.text(),/AiwaMail/);
- for(const path of ["/workspace.mjs","/client.mjs","/workspace.css","/manifest.webmanifest","/sw.js","/icon-192.png"])await request(path);
+ for(const path of ["/workspace.mjs","/client.mjs","/safe-html.mjs","/arabic.mjs","/workspace.css","/manifest.webmanifest","/sw.js","/icon-192.png"])await request(path);
  for(const path of ["/api/auth/login","/api/admin/users","/api/jmap","/.dev.vars","/package.json"])await request(path,{status:404});
  await api("auth/session",undefined,undefined,401);
  const info=await (await api("auth/session",undefined,alice)).json();
@@ -86,8 +90,52 @@ try{
  const logout=await api("auth/logout",{},alice);assert.match(logout.headers.get("set-cookie"),/Max-Age=0/);
  await api("auth/session",undefined,alice,401);
  assert.equal((await (await api("auth/session",undefined,bob)).json()).primaryEmail,bob.email);
- console.log("Worker/D1 runtime smoke passed");
+ // Browser -> actual Worker -> actual D1. Only operations requiring an external MIAB
+ // socket are intercepted. All session, profile and logout operations use real HTTP.
+ browser=await chromium.launch({headless:true});
+ const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:"block"});
+ const intercepted=[],blockedExternal=[];
+ await context.route("**/*",async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==base){blockedExternal.push(url.origin);return route.abort();}
+  if(["/api/v2/mail/unified","/api/v2/mail/account/quota"].includes(url.pathname)){
+   intercepted.push(url.pathname);
+   return route.fulfill({status:503,contentType:"application/json",headers:{"Cache-Control":"no-store"},body:JSON.stringify({error:"mail_server_unavailable"})});
+  }
+  // No synthetic response for any other endpoint.
+  return route.continue();
+ });
+ const page=await context.newPage(),errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.goto(base);
+ await page.getByRole("button",{name:"Sign in",exact:true}).waitFor();
+ await context.addCookies([{name:"__Host-aiwamail-v2",value:bob.token,url:base+"/",secure:true,httpOnly:true,sameSite:"Strict"}]);
+ await page.reload();
+ await page.locator(".shell").waitFor();
+ assert.equal(await page.evaluate(()=>document.cookie.includes("__Host-aiwamail-v2")),false);
+ assert.equal(await page.getByRole("button",{name:"Calendar",exact:true}).count(),0);
+ const saved={displayName:"Browser Bob",signature:"Browser integration signature"};
+ await page.getByRole("button",{name:"Mailbox account centre",exact:true}).first().click();
+ await page.getByLabel("Workspace display label",{exact:true}).fill(saved.displayName);
+ await page.getByLabel("Plain-text signature",{exact:true}).fill(saved.signature);
+ const profileResponse=page.waitForResponse(res=>new URL(res.url()).pathname==="/api/v2/mail/account/profile"&&res.request().method()==="POST");
+ await page.getByRole("button",{name:"Save personalization",exact:true}).click();
+ assert.equal((await profileResponse).status(),200);
+ assert.deepEqual((await (await api("mail/account/overview",{grantId:bob.grant},bob)).json()).profile,saved);
+ await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
+ await page.locator("header.top").getByRole("button",{name:"Account",exact:true}).click();
+ const logoutResponse=page.waitForResponse(res=>new URL(res.url()).pathname==="/api/v2/auth/logout");
+ await page.getByRole("dialog").getByRole("button",{name:"Sign out",exact:true}).click();
+ assert.equal((await logoutResponse).status(),200);
+ await page.getByRole("button",{name:"Sign in",exact:true}).waitFor();
+ assert.equal((await context.cookies(base)).some(c=>c.name==="__Host-aiwamail-v2"),false);
+ await api("auth/session",undefined,bob,401);
+ assert.ok(intercepted.includes("/api/v2/mail/unified"));
+ assert.deepEqual(blockedExternal,[]);assert.deepEqual(errors,[]);
+ await context.close();
+ console.log("Worker/D1 runtime and browser integration smoke passed");
 }finally{
+ try{await browser?.close();}catch{/* Still terminate the local Worker. */}
  if(child&&child.exitCode===null&&child.pid){
   const exited=once(child,"exit").catch(()=>{});
   try{process.platform==="win32"?child.kill():process.kill(-child.pid,"SIGTERM");}catch{}

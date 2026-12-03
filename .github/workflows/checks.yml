@@ -32,8 +32,8 @@ jobs:
       - run: npm run workspace:test
       - run: npm run workspace:migrate
       - run: npm run workspace:bundle
-      - run: npm run workspace:runtime
       - run: npx playwright install --with-deps chromium
+      - run: npm run workspace:runtime
       - run: npm run workspace:browser
       - run: python3 -m py_compile adapters/miab-account/password_adapter.py
   legacy:

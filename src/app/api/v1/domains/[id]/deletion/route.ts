@@ -10,21 +10,21 @@ type Params = { params: Promise<{ id: string }> };
 async function authorize(request: Request, { params }: Params) {
 	const env = getEnv();
 	const auth = await authenticateAdminApiKey(env, request, "domains");
-	if (!auth) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+	if (!auth) return { ok: false as const, error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
 	const domain = await getDomainForUser(env, auth.userId, (await params).id);
-	if (!domain) return { error: NextResponse.json({ error: "Not found" }, { status: 404 }) };
-	return { env, userId: auth.userId, domain };
+	if (!domain) return { ok: false as const, error: NextResponse.json({ error: "Not found" }, { status: 404 }) };
+	return { ok: true as const, env, userId: auth.userId, domain };
 }
 
 export async function GET(request: Request, context: Params) {
 	const auth = await authorize(request, context);
-	if ("error" in auth) return auth.error;
+	if (!auth.ok) return auth.error;
 	return NextResponse.json(await getDomainDeletionPreview(auth.env, auth.domain));
 }
 
 export async function DELETE(request: Request, context: Params) {
 	const auth = await authorize(request, context);
-	if ("error" in auth) return auth.error;
+	if (!auth.ok) return auth.error;
 	try {
 		await cancelDomainDeletion(auth.env, auth.domain, auth.userId);
 		return NextResponse.json({ ok: true });

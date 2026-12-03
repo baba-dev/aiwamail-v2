@@ -1,0 +1,9 @@
+# R0 — integration blocker repair
+
+Stacked on #13 fa319bc. No earlier PR merged: repo-wide Actions history is empty and no required checks have been verified. GitHub reports this repository is a fork; Actions settings/workflow list are not accessible through the available connector. Actual reason for no runs remains unconfirmed.
+
+Two concrete strict-TypeScript mismatches identified by source inspection: optional DNS record type/name were passed to a formatter requiring strings; domain deletion authorization used an inferred union with optional error, allowing a response type including undefined to propagate into MCP admin-tools. Narrow the wire records and use a discriminated auth result. Existing complete DNS records, HTTP statuses, domain authorization and MCP policy are retained. These targeted repairs are not evidence that full upstream typecheck passes; original diagnostic logs and dependencies unavailable.
+
+Real browser integration extends the local Worker/D1 smoke on the existing synthetic fixture. Native session cookie (HttpOnly/Secure), actual authenticated profile UI save, D1 persistence, disabled navigation, logout cookie removal and server revocation. Only unified mail retrieval and quota are explicitly intercepted as unavailable to avoid MIAB connections. No intercepted auth/profile/logout responses. Browser service worker disabled in this smoke to guarantee interception; separate existing browser fixture tests offline cache. Install Chromium before runtime test. Host network enumeration preflight reports unsupported runner failures instead of shimming network. No production changes.
+
+Still required: successful dependency install, full native suite, clean and upgrade D1 migration, bundle, real runtime and browser suite, upstream lint/typecheck/build on exact merge candidate. Owner must enable Actions or provide actual local logs. No CI bypass, no live mail, no additional resources.

@@ -38,7 +38,7 @@ export function makeHandler(connect,parser) {
     const path=url.pathname.slice(prefix.length);
     const get=new Set(["/session","/sessions"]);
     const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable"]);
-    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel"]);
+    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard"]);
     if(!url.pathname.startsWith(prefix+"/")||(isMail?request.method!=="POST"||!mailPaths.has(path):!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path))))return json({error:"not_found"},404);
     if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
     const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");

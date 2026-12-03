@@ -6,13 +6,15 @@ const MAX_ROWS=4096;
 const MAX_LIVE=128;
 const validId=x=>typeof x==="string"&&x.length===32&&/^[a-f0-9]+$/.test(x);
 const scope=(g,id)=>["delivery-v1",g.accountId,g.email,id];
-const publicRow=r=>({id:r.id,messageId:r.message_id,state:r.state,sentState:r.sent_state,notBefore:r.not_before,createdAt:r.created_at,updatedAt:r.updated_at,error:r.error_code});
+const publicRow=r=>({id:r.id,messageId:r.message_id,state:r.state,sentState:r.sent_state,notBefore:r.not_before,createdAt:r.created_at,updatedAt:r.updated_at,error:r.error_code,payloadAvailable:r.envelope!==null&&r.envelope!==undefined});
 export function deliveryLedger(db,keys,now=Date.now){
   const stmt=(sql,...p)=>db.prepare(sql).bind(...p);
   const first=(sql,...p)=>stmt(sql,...p).first();
   const run=(sql,...p)=>stmt(sql,...p).run();
   const owner="account_id=? AND mailbox=?";
   const scoped=(g,id)=>[id,g.accountId,g.email];
+  const live="EXISTS(SELECT 1 FROM aw_grants g JOIN aw_sessions s ON s.id=g.session_id JOIN aw_accounts a ON a.id=s.account_id WHERE g.id=? AND g.email=? AND s.id=? AND s.account_id=? AND s.epoch=a.epoch AND a.disabled=0 AND s.expires_at>?)";
+  const active=(g,t)=>[g.grantId,g.email,g.sessionId,g.accountId,t];
   async function get(g,id){
     if(!validId(id))bad("invalid_delivery_id");
     const row=await first("SELECT * FROM aw_delivery WHERE id=? AND "+owner,...scoped(g,id));
@@ -34,7 +36,7 @@ export function deliveryLedger(db,keys,now=Date.now){
     const {messageId,payload}=composeMime(g,input,id,t);
     const encrypted=await seal(keys,scope(g,id),JSON.stringify(payload));
     // Bound retained payloads and tombstones. Do not delete idempotency records to reclaim capacity.
-    await run("INSERT INTO aw_delivery(id,account_id,mailbox,idem,fingerprint,message_id,envelope,state,not_before,created_at,updated_at) SELECT ?,?,?,?,?,?,?,'queued',?,?,? WHERE (SELECT COUNT(*) FROM aw_delivery)<"+MAX_ROWS+" AND (SELECT COUNT(*) FROM aw_delivery WHERE envelope IS NOT NULL)<"+MAX_LIVE+" AND (SELECT COUNT(*) FROM aw_delivery WHERE "+owner+" AND envelope IS NOT NULL)<8 ON CONFLICT(account_id,mailbox,idem) DO NOTHING",id,g.accountId,g.email,idem,fp,messageId,encrypted,notBefore,t,t,g.accountId,g.email);
+    await run("INSERT INTO aw_delivery(id,account_id,mailbox,idem,fingerprint,message_id,envelope,state,not_before,created_at,updated_at) SELECT ?,?,?,?,?,?,?,'queued',?,?,? WHERE "+live+" AND (SELECT COUNT(*) FROM aw_delivery)<"+MAX_ROWS+" AND (SELECT COUNT(*) FROM aw_delivery WHERE envelope IS NOT NULL)<"+MAX_LIVE+" AND (SELECT COUNT(*) FROM aw_delivery WHERE "+owner+" AND envelope IS NOT NULL)<8 ON CONFLICT(account_id,mailbox,idem) DO NOTHING",id,g.accountId,g.email,idem,fp,messageId,encrypted,notBefore,t,t,...active(g,t),g.accountId,g.email);
     const row=await first("SELECT * FROM aw_delivery WHERE "+owner+" AND idem=?",g.accountId,g.email,idem);
     if(!row)bad("delivery_capacity_reached",429);
     if(row.fingerprint!==fp)bad("idempotency_conflict",409);
@@ -47,12 +49,12 @@ export function deliveryLedger(db,keys,now=Date.now){
   async function claimSend(g,id){
     await settle(g,id);
     const claim=randomToken(16),t=now();
-    const row=await first("UPDATE aw_delivery SET state='submitting',claim=?,lease_until=?,updated_at=? WHERE id=? AND "+owner+" AND state='queued' AND not_before<=? RETURNING *",claim,t+LEASE,t,...scoped(g,id),t);
+    const row=await first("UPDATE aw_delivery SET state='submitting',claim=?,lease_until=?,updated_at=? WHERE id=? AND "+owner+" AND state='queued' AND not_before<=? AND "+live+" RETURNING *",claim,t+LEASE,t,...scoped(g,id),t,...active(g,t));
     return row?{row,claim}:null;
   }
   async function armSend(g,id,claim){
     const t=now();
-    const row=await first("UPDATE aw_delivery SET state='data_pending',updated_at=? WHERE id=? AND "+owner+" AND state='submitting' AND claim=? AND lease_until>? RETURNING id",t,...scoped(g,id),claim,t);
+    const row=await first("UPDATE aw_delivery SET state='data_pending',updated_at=? WHERE id=? AND "+owner+" AND state='submitting' AND claim=? AND lease_until>? AND "+live+" RETURNING id",t,...scoped(g,id),claim,t,...active(g,t));
     if(!row)bad("delivery_claim_lost",409);
   }
   async function finishSend(g,id,claim,result){
@@ -66,19 +68,19 @@ export function deliveryLedger(db,keys,now=Date.now){
   }
   async function cancel(g,id){
     await get(g,id);
-    await run("UPDATE aw_delivery SET state='cancelled',envelope=NULL,updated_at=? WHERE id=? AND "+owner+" AND state='queued'",now(),...scoped(g,id));
+    await run("UPDATE aw_delivery SET state='cancelled',envelope=NULL,updated_at=? WHERE id=? AND "+owner+" AND state='queued' AND "+live,now(),...scoped(g,id),...active(g,now()));
     return publicRow(await settle(g,id));
   }
   async function claimSent(g,id){
     const current=await settle(g,id);
     if(current.state!=="accepted"||!["pending","unknown"].includes(current.sent_state))return null;
     const allowAppend=current.sent_state==="pending",claim=randomToken(16),t=now();
-    const row=await first("UPDATE aw_delivery SET sent_state=?,sent_claim=?,sent_lease_until=?,updated_at=? WHERE id=? AND "+owner+" AND state='accepted' AND sent_state=? RETURNING *",allowAppend?"checking":"checking_unknown",claim,t+LEASE,t,...scoped(g,id),current.sent_state);
+    const row=await first("UPDATE aw_delivery SET sent_state=?,sent_claim=?,sent_lease_until=?,updated_at=? WHERE id=? AND "+owner+" AND state='accepted' AND sent_state=? AND "+live+" RETURNING *",allowAppend?"checking":"checking_unknown",claim,t+LEASE,t,...scoped(g,id),current.sent_state,...active(g,t));
     return row?{row,claim,allowAppend}:null;
   }
   async function armSent(g,id,claim){
     const t=now();
-    const row=await first("UPDATE aw_delivery SET sent_state='appending',updated_at=? WHERE id=? AND "+owner+" AND state='accepted' AND sent_state='checking' AND sent_claim=? AND sent_lease_until>? RETURNING id",t,...scoped(g,id),claim,t);
+    const row=await first("UPDATE aw_delivery SET sent_state='appending',updated_at=? WHERE id=? AND "+owner+" AND state='accepted' AND sent_state='checking' AND sent_claim=? AND sent_lease_until>? AND "+live+" RETURNING id",t,...scoped(g,id),claim,t,...active(g,t));
     if(!row)bad("sent_claim_lost",409);
   }
   async function finishSent(g,id,claim,result,allowAppend){
@@ -90,9 +92,14 @@ export function deliveryLedger(db,keys,now=Date.now){
     await run("UPDATE aw_delivery SET sent_state=?,envelope=CASE WHEN ?='verified' THEN NULL ELSE envelope END,sent_claim=NULL,sent_lease_until=NULL,error_code=?,updated_at=? WHERE id=? AND "+owner+" AND state='accepted' AND "+expected+" AND sent_claim=?",state,state,result.code,now(),...scoped(g,id),claim);
     return settle(g,id);
   }
+  async function discard(g,id){
+    await get(g,id);
+    await run("UPDATE aw_delivery SET envelope=NULL,updated_at=? WHERE id=? AND "+owner+" AND (state='unknown' OR (state='accepted' AND sent_state IN ('unknown','conflict','pending'))) AND "+live,now(),...scoped(g,id),...active(g,now()));
+    return publicRow(await get(g,id));
+  }
   async function list(g){
-    const rows=(await stmt("SELECT id,message_id,state,sent_state,not_before,created_at,updated_at,error_code FROM aw_delivery WHERE "+owner+" ORDER BY created_at DESC,id DESC LIMIT 50",g.accountId,g.email).all()).results;
+    const rows=(await stmt("SELECT id,message_id,state,sent_state,not_before,created_at,updated_at,error_code,CASE WHEN envelope IS NULL THEN NULL ELSE 'present' END AS envelope FROM aw_delivery WHERE "+owner+" ORDER BY created_at DESC,id DESC LIMIT 50",g.accountId,g.email).all()).results;
     return rows.map(publicRow);
   }
-  return {enqueue,get,settle,payload,claimSend,armSend,finishSend,cancel,claimSent,armSent,finishSent,list,publicRow};
+  return {enqueue,get,settle,payload,claimSend,armSend,finishSend,cancel,claimSent,armSent,finishSent,discard,list,publicRow};
 }

@@ -58,7 +58,8 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
               const part=mail.attachments[i];
               if(!part||part.size>48*1024)bad("attachment_limit",413);
               let binary="";for(const byte of part.content)binary+=String.fromCharCode(byte);
-              return {name:part.name.replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,100)||"attachment.bin",base64:btoa(binary)};
+              const name=part.name.replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,100);
+              return {name:!name||name==="."||name===".."?"attachment.bin":name,base64:btoa(binary)};
             });
             if(input.attachments!==undefined&&!Array.isArray(input.attachments))bad("invalid_attachments");
             input.attachments=[...(input.attachments??[]),...parts];
@@ -73,6 +74,7 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
         case "/delivery/status":return ledger.publicRow(await ledger.settle(g,body.id));
         case "/delivery/list":return {items:await ledger.list(g)};
         case "/delivery/cancel":return ledger.cancel(g,body.id);
+        case "/delivery/discard":if(body.confirm!==true)bad("confirmation_required");return ledger.discard(g,body.id);
         default:bad("not_found",404);
       }
     });

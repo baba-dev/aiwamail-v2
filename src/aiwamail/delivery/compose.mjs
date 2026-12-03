@@ -35,7 +35,7 @@ export function normalizeCompose(body){
     return {name:a.name,base64:a.base64};
   });
   const parent=body.parentMessageId??null;
-  if(parent!==null&&(typeof parent!=="string"||parent.length>250||/[\s\x00-\x1f\x7f]/.test(parent)||!/^<[^<>]+>$/.test(parent)))bad("invalid_parent_message");
+  if(parent!==null&&(typeof parent!=="string"||parent.length>250||/[^\x21-\x7e]/.test(parent)||!/^<[^<>]+>$/.test(parent)))bad("invalid_parent_message");
   return {to,cc,bcc,envelope,subject:body.subject,text:body.text,attachments:files,parent};
 }
 export function composeMime(grant,input,id,createdAt){

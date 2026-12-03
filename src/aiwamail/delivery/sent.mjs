@@ -27,7 +27,8 @@ async function countExact(imap,id){
     // UID can appear after literal; only one FETCH record is accepted.
     const records=got.filter(f=>/^\* \d+ FETCH \(/i.test(f.line));
     const literals=got.filter(f=>f.bytes);
-    if(records.length!==1||literals.length!==1||!new RegExp("\\bUID "+uid+"\\b","i").test(got.map(f=>f.line).join(" ")))throw Error("sent_header_unavailable");
+    const found=[...got.map(f=>f.line).join(" ").matchAll(/\bUID (\d+)\b/gi)];
+    if(records.length!==1||literals.length!==1||found.length!==1||found[0][1]!==uid)throw Error("sent_header_unavailable");
     const values=dec.decode(literals[0].bytes).replace(/\r?\n[ \t]+/g," ").split(/\r?\n/).filter(x=>/^Message-ID:/i.test(x)).map(x=>x.slice(11).trim());
     if(values.length!==1)throw Error("sent_header_unavailable");
     if(values[0]===id)count++;

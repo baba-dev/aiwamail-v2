@@ -28,13 +28,22 @@ export function accountStore(db,keys,now=Date.now){
   if(typeof target!=="string"||target.length>254||/[\s\x00-\x1f\x7f]/.test(target)||!/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(target))bad("invalid_alias");
   target=target.toLowerCase();if(target===g.email||target.split("@")[1]!==g.email.split("@")[1])bad("alias_same_domain_required");
   const id=randomToken(16);
-  await run("INSERT INTO aw_account_requests(id,account_id,kind,target,state,created_at) SELECT ?,?,'alias',?,'pending',? WHERE "+live+" AND (SELECT COUNT(*) FROM aw_account_requests WHERE account_id=?)<50 AND (SELECT COUNT(*) FROM aw_account_requests WHERE account_id=? AND state='pending')<5 ON CONFLICT DO NOTHING",id,g.accountId,target,now(),...active(g),g.accountId,g.accountId);
+  await run("INSERT INTO aw_account_requests(id,account_id,kind,target,state,created_at) SELECT ?,?,'alias',?,'pending',? WHERE "+live+" AND (SELECT COUNT(*) FROM aw_account_requests WHERE account_id=? AND kind='alias')<40 AND (SELECT COUNT(*) FROM aw_account_requests WHERE account_id=? AND state='pending')<5 ON CONFLICT DO NOTHING",id,g.accountId,target,now(),...active(g),g.accountId,g.accountId);
   const row=await first("SELECT id FROM aw_account_requests WHERE account_id=? AND kind='alias' AND target=? AND state='pending' AND "+live,g.accountId,target,...active(g));if(!row)bad("request_limit_or_permission",409);
   return {id:row.id,state:"pending"};
  }
  async function cancel(g,id){
   if(typeof id!=="string"||!/^[a-f0-9]{32}$/.test(id))bad("invalid_request");
   const row=await first("UPDATE aw_account_requests SET state='cancelled' WHERE id=? AND account_id=? AND kind='alias' AND state='pending' AND "+live+" RETURNING id",id,g.accountId,...active(g));if(!row)bad("not_found",404);return {ok:true};
+ }
+ async function recoveryConfigured(g){
+  return !!await first("SELECT 1 FROM aw_password_recovery WHERE account_id=? AND created_at>=0 AND "+live,g.accountId,...active(g));
+ }
+ async function revokeRecovery(g){
+  await db.batch([
+   stmt("DELETE FROM aw_password_recovery WHERE account_id=? AND "+live,g.accountId,...active(g)),
+   stmt("UPDATE aw_account_requests SET state='cancelled' WHERE account_id=? AND kind='recovery' AND state='pending' AND "+live,g.accountId,...active(g))
+  ]);return {ok:true};
  }
  async function enroll(g){
   const code=randomToken(),hash=await digest(code);
@@ -49,10 +58,10 @@ export function accountStore(db,keys,now=Date.now){
   const hash=await digest(code),used=await digest(randomToken()),id=randomToken(16),t=now();
   const owner="SELECT a.id FROM aw_accounts a JOIN aw_password_recovery r ON r.account_id=a.id WHERE a.primary_email=? AND a.disabled=0 AND r.proof_hash=?";
   await db.batch([
-   stmt("UPDATE aw_password_recovery SET proof_hash=? WHERE account_id=("+owner+") AND NOT EXISTS(SELECT 1 FROM aw_account_requests WHERE account_id=aw_password_recovery.account_id AND kind='recovery' AND state='pending') AND (SELECT COUNT(*) FROM aw_account_requests WHERE account_id=aw_password_recovery.account_id)<50",used,email.toLowerCase(),hash),
+   stmt("UPDATE aw_password_recovery SET proof_hash=?,created_at=-1 WHERE account_id=("+owner+") AND NOT EXISTS(SELECT 1 FROM aw_account_requests WHERE account_id=aw_password_recovery.account_id AND kind='recovery' AND state='pending') AND (SELECT COUNT(*) FROM aw_account_requests WHERE account_id=aw_password_recovery.account_id AND kind='recovery')<10",used,email.toLowerCase(),hash),
    stmt("INSERT INTO aw_account_requests(id,account_id,kind,target,state,created_at) SELECT ?,id,'recovery',primary_email,'pending',? FROM aw_accounts WHERE id=("+owner+")",id,t,email.toLowerCase(),used)
   ]);
   return {received:true};
  }
- return {profile,save,requests,alias,cancel,enroll,recovery};
+ return {profile,save,requests,alias,cancel,enroll,recovery,recoveryConfigured,revokeRecovery};
 }

@@ -23,12 +23,13 @@ export function accountService({auth,store,quota,coordinator,change,env}){
   try{
    const result=await auth.withMailbox(token,body.grantId,async g=>{
     switch(path){
-     case "/account/overview":return {email:g.email,primary:g.email===c.primaryEmail,identities:[{email:g.email,verified:true}],profile:await store.profile(g),passwordChangeEnabled:g.email===c.primaryEmail&&pilot(g)&&env.MIAB_PASSWORD_CHANGE_ENABLED==="yes"&&!!adapterConfig(env),reviewRequestsEnabled:g.email===c.primaryEmail&&pilot(g)};
+     case "/account/overview":return {email:g.email,primary:g.email===c.primaryEmail,identities:[{email:g.email,verified:true}],profile:await store.profile(g),passwordChangeEnabled:g.email===c.primaryEmail&&pilot(g)&&env.MIAB_PASSWORD_CHANGE_ENABLED==="yes"&&!!adapterConfig(env),reviewRequestsEnabled:g.email===c.primaryEmail&&pilot(g),recoveryConfigured:g.email===c.primaryEmail&&await store.recoveryConfigured(g)};
      case "/account/quota":return quota(g);
      case "/account/profile":return store.save(g,body);
      case "/account/requests":if(g.email!==c.primaryEmail)bad("not_found",404);return {items:await store.requests(g)};
      case "/account/alias":if(g.email!==c.primaryEmail||!pilot(g))bad("account_request_disabled",403);await auth.intelligenceReauth(token,body,ip);return store.alias(g,body.alias);
      case "/account/request/cancel":if(g.email!==c.primaryEmail||!pilot(g))bad("account_request_disabled",403);return store.cancel(g,body.id);
+     case "/account/recovery/revoke":if(g.email!==c.primaryEmail||!pilot(g))bad("account_request_disabled",403);await auth.intelligenceReauth(token,body,ip);return store.revokeRecovery(g);
      case "/account/recovery/enroll":if(g.email!==c.primaryEmail||!pilot(g))bad("account_request_disabled",403);await auth.intelligenceReauth(token,body,ip);return store.enroll(g);
      default:bad("not_found",404);
     }

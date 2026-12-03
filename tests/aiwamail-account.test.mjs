@@ -81,3 +81,17 @@ test("missing adapter fails before password-change fencing; secondary and foreig
  await denied(service.dispatch("/account/password/change","token",{grantId:g.grantId,password:alice.password,newPassword:"new-password-123"},"ip"),"password_adapter_unavailable");
  assert.equal(begun,0);
 });
+
+test("recovery has its own admission cap; explicit revoke cancels pending requests",async t=>{
+ const {store,sqlite,login}=await fixture(t),a=await login(alice);
+ for(let i=0;i<40;i++)sqlite.prepare("INSERT INTO aw_account_requests VALUES(?,?,'alias',?,'cancelled',0)").run("alias"+i,a.grant.accountId,"alias"+i+"@example.com");
+ await denied(store.alias(a.grant,"new@example.com"),"request_limit_or_permission");
+ const {code}=await store.enroll(a.grant);
+ assert.equal(await store.recoveryConfigured(a.grant),true);
+ await store.recovery(alice.email,code);
+ assert.equal(await store.recoveryConfigured(a.grant),false);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_account_requests WHERE kind='recovery' AND state='pending'").get().n,1);
+ await store.revokeRecovery(a.grant);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_account_requests WHERE kind='recovery' AND state='pending'").get().n,0);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_password_recovery").get().n,0);
+});

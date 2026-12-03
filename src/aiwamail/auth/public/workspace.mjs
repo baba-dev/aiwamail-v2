@@ -66,7 +66,7 @@ function render(){
     side.append(button("New folder",()=>folderDialog(false),{cls:"navitem",glyph:"plus"}));
     if(folderId!=="INBOX")side.append(button("Rename folder",()=>folderDialog(true),{cls:"navitem"}));
   }
-  side.append(el("h3","","Workspace"),button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),el("div","notice","Calendar, contacts and bookings are planned. Drive is disabled."));
+  side.append(el("h3","","Workspace"),button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}),button("Mailbox account centre",accountCentreDialog,{cls:"navitem",glyph:"user"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),el("div","notice","Calendar, contacts and bookings are planned. Drive is disabled."));
   const title=term?"Search results":selection==="all"?tr("All inboxes"):folderList.find(x=>x.id===folderId)?.name??folderId;
   const listhead=el("div","listhead",el("div","eyebrow","WORKSPACE / MAIL"),el("div","spread",el("h1","",title),button("Compose",()=>composeDialog(),{cls:"mobile-only primary",glyph:"pen"})),el("div","spread",el("span","muted",rows.length+" loaded · "+(loading?"Refreshing…":lastSync?new Date(lastSync).toLocaleTimeString():"Not synced")),term?button("Clear",()=>{term="";load(true);}):null));
   const list=el("section","listpane",listhead);list.setAttribute("aria-label","Messages");
@@ -228,7 +228,7 @@ async function accountCentreDialog(){
    const signature=field("Plain-text signature","textarea",{rows:5,maxlength:2048,value:data.profile.signature});
    area.replaceChildren(el("div","status-row",el("h3","","Mailbox storage"),quota),el("div","status-row",el("h3","","Verified identity"),el("strong","",data.email),el("small","muted","Only the independently authenticated mailbox address is authorized for sending. Aliases require administrator approval and sender authorization.")),el("div","status-row",el("h3","","Personalization"),simpleForm([name,signature],"Save personalization",async()=>{await request("mail/account/profile",{grantId:id,displayName:name.node.value,signature:signature.node.value});notify("Personalization saved. Insert signature from the composer.");})));
    if(data.primary){
-    area.append(el("div","status-row",el("h3","","Mailbox security"),button("Change password",()=>passwordChangeDialog(id),{disabled:!data.passwordChangeEnabled,glyph:"lock"}),!data.passwordChangeEnabled?el("small","muted","Password adapter not enabled. Use your existing mail administrator or supported webmail password workflow."):null,button("Create recovery proof",()=>recoveryEnrollDialog(id),{disabled:!data.reviewRequestsEnabled}),button("Request alias",()=>aliasRequestDialog(id),{disabled:!data.reviewRequestsEnabled}),button("Review requests",()=>accountRequestsDialog(id)),el("small","muted","Alias and recovery requests are recorded for administrator review; they do not provision aliases or reset passwords.")));
+    area.append(el("div","status-row",el("h3","","Mailbox security"),button("Change password",()=>passwordChangeDialog(id),{disabled:!data.passwordChangeEnabled,glyph:"lock"}),!data.passwordChangeEnabled?el("small","muted","Password adapter not enabled. Use your existing mail administrator or supported webmail password workflow."):null,el("small","muted",data.recoveryConfigured?"An unused recovery proof is configured.":"No unused recovery proof is configured."),button(data.recoveryConfigured?"Replace recovery proof":"Create recovery proof",()=>recoveryEnrollDialog(id),{disabled:!data.reviewRequestsEnabled}),button("Revoke recovery proof and pending recovery requests",()=>recoveryRevokeDialog(id),{disabled:!data.reviewRequestsEnabled,cls:"danger"}),button("Request alias",()=>aliasRequestDialog(id),{disabled:!data.reviewRequestsEnabled}),button("Review requests",()=>accountRequestsDialog(id)),el("small","muted","Alias and recovery requests are recorded for administrator review; they do not provision aliases or reset passwords.")));
    }
    try{
     const q=await request("mail/account/quota",{grantId:id});if(run!==version||!quota.isConnected)return;quota.replaceChildren();
@@ -262,6 +262,14 @@ function recoveryEnrollDialog(id){
  showDialog("Create mailbox recovery proof",el("div","stack",el("div","notice","This is separate from workspace MFA recovery codes. Store it offline. Creating a new proof replaces the previous one. A valid proof permits a human-reviewed request, not an automatic password reset."),simpleForm(proof.fields,"Generate recovery proof",async()=>{
   const result=await request("mail/account/recovery/enroll",{grantId:id,...proof.values()});
   showDialog("Save recovery proof",el("div","stack",el("p","","Save this secret now; it will not be shown again."),el("div","codeblock",result.code),button("I have saved it",()=>modal.close(),{cls:"primary"})));
+ })));
+}
+function recoveryRevokeDialog(id){
+ const proof=accountProofFields();
+ showDialog("Revoke mailbox recovery proof",el("div","stack",el("div","notice","This invalidates the saved proof and cancels pending recovery requests. It does not change your mailbox password."),simpleForm(proof.fields,"Revoke proof",async()=>{
+  if(!confirm("Revoke the mailbox recovery proof and cancel pending recovery requests?"))return;
+  await request("mail/account/recovery/revoke",{grantId:id,...proof.values()});
+  modal.close();notify("Recovery proof revoked.");accountCentreDialog();
  })));
 }
 function aliasRequestDialog(id){

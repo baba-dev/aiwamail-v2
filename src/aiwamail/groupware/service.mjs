@@ -24,6 +24,7 @@ export function groupwareService({auth,dav,bookings,env,now=Date.now}){
      }
      case "/groupware/bookings/unpublish":return bookings.unpublish(g);
      case "/groupware/bookings/confirm":if(env.AIWAMAIL_DAV_WRITE_TEST!=="yes")bad("dav_write_disabled",403);return confirmBooking(g,body.id,bookings,dav,authorize);
+     case "/groupware/bookings/reconcile":return bookings.reconcile(g,body.id,dav,authorize);
      case "/groupware/bookings/decline":return bookings.decline(g,body.id);
      default:bad("not_found",404);
     }

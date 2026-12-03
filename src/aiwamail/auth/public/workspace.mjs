@@ -387,6 +387,7 @@ async function bookingHostDialog(){
    if(row.state==="pending"){
     controls.append(button("Confirm in MIAB",async()=>{if(!confirm("Check the live calendar and confirm this appointment?"))return;try{const data=await request("mail/groupware/bookings/confirm",{grantId:id,id:row.id});notify(data.state==="confirmed"?"Appointment added to MIAB. Contact the guest separately.":"Calendar write uncertain. Inspect MIAB before any further action.");bookingHostDialog();}catch(e){notify(groupwareError(e));}},{cls:"primary"}),button("Decline",async()=>{try{await request("mail/groupware/bookings/decline",{grantId:id,id:row.id});bookingHostDialog();}catch(e){notify(groupwareError(e));}},{cls:"danger"}));
    }
+   if(["confirming","unknown"].includes(row.state))controls.append(button("Verify existing calendar event",async()=>{try{const result=await request("mail/groupware/bookings/reconcile",{grantId:id,id:row.id});notify("Reconciliation: "+result.state);bookingHostDialog();}catch(e){notify(groupwareError(e));}}));
    area.append(el("div","status-row",el("div","spread",el("strong","",row.guest.name),el("span","pill",row.state)),el("p","",row.guest.email),el("small","muted",localDate(row.start)+" — "+localDate(row.end)),["confirming","unknown"].includes(row.state)?el("p","error","Inspect the calendar object "+row.id+".ics; do not retry blindly."):null,controls));
   }
   if(!state.items.length)area.append(el("p","muted","No appointment requests."));

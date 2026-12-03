@@ -15,3 +15,7 @@ Rolling 24h 150000 estimated reserved units and 300 requests centrally; rolling 
 
 ## Validation
 Apply local D1 migration 0004, node --test tests/aiwamail-intelligence.test.mjs. Mocked provider and synthetic mail only. Verify real Groq account free plan, API response/model availability, consent/revocation race, actual workerd/D1 CPU, browser UI, prompt-injection tests, legal/retention policy and full CI before public enablement. No production traffic or keys committed. Other workspace launch requirements remain pending.
+
+## Verification record — 2026-12-03
+
+At c2ba425dffc48fcc7cc46a1e295572647fe08b9e: seven JavaScript modules syntax parsed successfully. Two committed provider/service regression scenarios executed using mocked Request/Response stream, encoding, reference validation, and MIME parser primitives; both passed. Focused native Python SQLite smoke using the copied preference/reservation SQL and reduced schema fixture passed revision CAS, minute/day budget, stale revision, foreign-grant denial and consent withdrawal. This is not execution of the three native Node/Web Crypto/SQLite tests or actual D1/workerd. GitHub checkout could not resolve github.com; no browser or live Groq/MIAB test performed. Keep the PR draft and production release blocked.

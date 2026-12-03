@@ -22,3 +22,5 @@ From repository root with Node 22 and locked dependencies: npm ci; npx wrangler 
 
 ## Release gates
 Live MIAB and actual D1/workerd, passing full CI, accessibility audit, visual/browser/device verification, install and offline tests, complete Arabic translations, official assets, real attachment limits, HTML reader, production origin/auth/revocation, licensing and privacy, remaining workspace modules, resource profiling and approved release. This is not production-ready.
+
+Browser smoke (synthetic API interception, no credentials): `npx playwright install chromium` then `node scripts/test-aiwamail-workspace-browser.mjs`. Exercises sign-in, message rendering as text, composer uncertain state, Outbox suppression of resend, mobile pane switch, sign-out and cache allowlist. Browser test is separate from native unit suite; no production services contacted.

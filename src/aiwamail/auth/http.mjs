@@ -1,3 +1,4 @@
+import {readBody} from "./body.mjs";
 import {smtpBudget} from "../delivery/admission.mjs";
 import {draftOperations} from "../mail/drafts.mjs";
 import {matchRoute,sessionFeatures,localOrigin,d1Only,pilotMailbox} from "./policy.mjs";
@@ -27,18 +28,6 @@ const cookie=(token,expires)=>COOKIE+"="+token+"; Path=/; Secure; HttpOnly; Same
 function sessionCookie(request){
   const matches=(request.headers.get("Cookie")??"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+"="));
   return matches.length===1?matches[0].slice(COOKIE.length+1):null;
-}
-async function readBody(request,max=4096) {
-  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("Content-Type")??""))throw new AuthError("json_required",415);
-  const length=request.headers.get("Content-Length");
-  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))throw new AuthError("body_too_large",413);
-  if(!request.body)throw new AuthError("invalid_json");
-  const reader=request.body.getReader();let size=0;const chunks=[];
-  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new AuthError("body_too_large",413);}chunks.push(value);}}
-  finally{reader.releaseLock();}
-  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-  try {const body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();return body;}
-  catch{throw new AuthError("invalid_json");}
 }
 export function makeHandler(connect,parser) {
   return async (request,env)=>{

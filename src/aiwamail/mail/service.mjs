@@ -1,7 +1,7 @@
 import {randomToken} from "../auth/crypto.mjs";
 import {AuthError} from "../auth/service.mjs";
 import {bad,ref,page,folder,validGrant,flagChange,searchTerm} from "./contract.mjs";
-import {parseMessage,draftMime,attachmentResponse} from "./mime.mjs";
+import {parseMessage,draftMime,attachmentResponse,readEditableDraft} from "./mime.mjs";
 export function mailService({auth,backend,cache,parser,drafts}){
   async function withAuthorizedMailbox(token,id,operation){
     if(!validGrant(id))bad("invalid_grant");
@@ -74,6 +74,11 @@ export function mailService({auth,backend,cache,parser,drafts}){
   async function draft(token,body){
     return withAuthorizedMailbox(token,body.grantId,async(g,authorize)=>{
       const input={to:body.to,cc:body.cc,bcc:body.bcc,subject:body.subject,text:body.text};
+      if(body.resumeDraft!==undefined){
+        if(body.replyTo!==undefined)bad("invalid_compose_mode");
+        const source=ref(body.resumeDraft);if(source.grantId!==g.grantId)bad("cross_mailbox_reply",409);
+        const {parent}=await readEditableDraft(g,source,backend,parser);if(parent)input.parentMessageId=parent;
+      }
       if(body.replyTo){
         const parent=ref(body.replyTo);
         if(parent.grantId!==body.grantId)bad("cross_mailbox_reply",409);
@@ -106,10 +111,8 @@ export function mailService({auth,backend,cache,parser,drafts}){
         if(body.mode==="draft"){
         const q=ref(body);
         return withAuthorizedMailbox(token,q.grantId,async g=>{
-          const mail=await parseMessage(await backend.openDraft(g,q),parser);
-          // Refuse to silently discard unsupported rich content or attachments.
-          if(mail.attachments.length||mail.htmlAvailable||mail.textTruncated||mail.text===null)bad("draft_edit_unsupported",409);
-          return {source:q,mode:"draft",to:mail.to,cc:mail.cc,bcc:mail.bcc,subject:mail.subject??"",quotedText:mail.text};
+          const {mail,parent}=await readEditableDraft(g,q,backend,parser);
+          return {source:q,mode:"draft",to:mail.to,cc:mail.cc,bcc:mail.bcc,subject:mail.subject??"",quotedText:mail.text,hasReplyParent:parent!==null};
         });
       }
 

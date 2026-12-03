@@ -2,7 +2,7 @@ import {deliveryAllowed} from "./admission.mjs";
 import {MAX_ATTACHMENT_BYTES} from "../mail/limits.mjs";
 import {normalizeCompose} from "./compose.mjs";
 import {bad,validGrant,ref} from "../mail/contract.mjs";
-import {parseMessage} from "../mail/mime.mjs";
+import {parseMessage,readEditableDraft} from "../mail/mime.mjs";
 export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env,reserveSmtp,now=Date.now}){
   // Local test profile: explicit operator switch and a single fixed synthetic mailbox.
   function testOnly(g,payload){
@@ -43,6 +43,11 @@ export function deliveryService({auth,ledger,submit,reconcile,backend,parser,env
       switch(path){
         case "/delivery/queue":{
           const input={to:body.to,cc:body.cc,bcc:body.bcc,subject:body.subject,text:body.text,attachments:body.attachments};
+          if(body.resumeDraft!==undefined){
+            if(body.replyTo!==undefined||body.forwardAttachments!==undefined)bad("invalid_compose_mode");
+            const source=ref(body.resumeDraft);if(source.grantId!==g.grantId)bad("cross_mailbox_reply",409);
+            const {parent}=await readEditableDraft(g,source,backend,parser);if(parent)input.parentMessageId=parent;
+          }
           if(body.replyTo){
             const q=ref(body.replyTo);
             if(q.grantId!==g.grantId)bad("cross_mailbox_reply",409);

@@ -171,7 +171,7 @@ function composeDialog(context){
   async function payload(){
     const files=Array.from(file.node.files??[]),selected=forwards.filter(x=>x.node.checked);if(files.length+selected.length>5||files.reduce((a,b)=>a+b.size,0)+selected.reduce((a,b)=>a+b.size,0)>256*1024)throw new ApiError("attachment_limit",413);
     const attachments=[];for(const f of files){const bytes=new Uint8Array(await f.arrayBuffer());let s="";for(const b of bytes)s+=String.fromCharCode(b);attachments.push({name:f.name.replace(/[\x00-\x1f\x7f/\\]/g,"_").slice(0,100)||"attachment.bin",base64:btoa(s)});}
-    return {grantId:from.node.value,to:addresses(to.node.value),cc:addresses(cc.node.value),bcc:addresses(bcc.node.value),subject:subject.node.value,text:text.node.value,attachments,...(context&&!["forward","draft"].includes(context.mode)?{replyTo:context.source}:{}),...(selected.length?{forwardAttachments:{source:context.source,indexes:selected.map(x=>x.index)}}:{})};
+    return {grantId:from.node.value,to:addresses(to.node.value),cc:addresses(cc.node.value),bcc:addresses(bcc.node.value),subject:subject.node.value,text:text.node.value,attachments,...(context?.mode==="draft"?{resumeDraft:context.source}:context&&context.mode!=="forward"?{replyTo:context.source}:{}),...(selected.length?{forwardAttachments:{source:context.source,indexes:selected.map(x=>x.index)}}:{})};
   }
   const send=button("Send",async()=>{
     if(busy)return;busy=true;modal.dataset.busy="yes";send.disabled=true;save.disabled=true;error.textContent="";

@@ -67,3 +67,15 @@ export function attachmentResponse(bytes,filename="download.bin"){
  const extended=encodeURIComponent(new TextDecoder().decode(enc.encode(safe))).replace(/['()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
   return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+fallback+'"; filename*=UTF-8\'\''+extended,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
 }
+
+/** Read the exact authorized Draft resource again at save/send time. Never trust a client-supplied Message-ID. */
+export async function readEditableDraft(grant,source,backend,parser){
+ const mail=await parseMessage(await backend.openDraft(grant,source),parser);
+ if(mail.attachments.length||mail.htmlAvailable||mail.textTruncated||mail.text===null)bad("draft_edit_unsupported",409);
+ const parent=mail.inReplyTo??null;
+ if(parent!==null&&(typeof parent!=="string"||parent.length>250||/[^\x21-\x7e]/.test(parent)||!/^<[^<>]+>$/.test(parent)))bad("draft_thread_unsupported",409);
+ // The simple composer only writes one parent. Do not truncate an externally managed chain.
+ if(mail.references&&mail.references!==parent)bad("draft_thread_unsupported",409);
+ if(parent&&mail.from?.address?.toLowerCase()!==grant.email.toLowerCase())bad("draft_thread_unsupported",409);
+ return {mail,parent};
+}

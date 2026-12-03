@@ -51,13 +51,13 @@ export function mailService({auth,backend,cache,parser}){
     const q=ref(body);
     return use(token,q.grantId,async g=>{
       const raw=await backend.raw(g,q);
-      if(download)return attachmentResponse(raw);
+      if(download)return attachmentResponse(raw,"message.eml");
       const parsed=await parseMessage(raw,parser);
       if(body.attachmentIndex!==undefined){
         if(!Number.isInteger(body.attachmentIndex)||body.attachmentIndex<0)bad("invalid_attachment");
         const part=parsed.attachments[body.attachmentIndex];
         if(!part)bad("not_found",404);
-        return attachmentResponse(part.content);
+        return attachmentResponse(part.content,part.name);
       }
       return {...q,...parsed,attachments:parsed.attachments.map(({content,...meta})=>meta)};
     });
@@ -75,7 +75,8 @@ export function mailService({auth,backend,cache,parser}){
     return use(token,body.grantId,async(g,authorize)=>{
       const input={to:body.to,cc:body.cc,bcc:body.bcc,subject:body.subject,text:body.text};
       if(body.replyTo){
-        const parent=ref({...body.replyTo,grantId:body.grantId});
+        const parent=ref(body.replyTo);
+        if(parent.grantId!==body.grantId)bad("cross_mailbox_reply",409);
         const parsed=await parseMessage(await backend.raw(g,parent),parser);
         if(!parsed.messageId)bad("reply_identity_unavailable",409);
         input.parentMessageId=parsed.messageId;
@@ -98,6 +99,26 @@ export function mailService({auth,backend,cache,parser}){
       case "/trash":return mutate(token,body,"trash");
       case "/folder/create":return use(token,body.grantId,(g,authorize)=>backend.createFolder(g,body.name,authorize));
       case "/draft/create":return draft(token,body);
+      case "/compose/context":{
+        const q=ref(body);
+        if(!["reply","reply-all","forward"].includes(body.mode))bad("invalid_compose_mode");
+        return use(token,q.grantId,async g=>{
+          const mail=await parseMessage(await backend.raw(g,q),parser);
+          const recipients=body.mode==="forward"?[]:(mail.replyTo.length?mail.replyTo:[mail.from]).filter(Boolean);
+          const seen=new Set([g.email.toLowerCase()]);
+          const suggested=[];
+          for(const a of [...recipients,...(body.mode==="reply-all"?[...mail.to,...mail.cc]:[])]){
+            if(typeof a?.address!=="string"||seen.has(a.address.toLowerCase()))continue;
+            seen.add(a.address.toLowerCase());suggested.push(a);
+          }
+          const prefix=body.mode==="forward"?"Fwd: ":"Re: ";
+          return {source:q,mode:body.mode,to:suggested,subject:mail.subject?.toLowerCase().startsWith(prefix.toLowerCase())?mail.subject:prefix+(mail.subject??""),quotedText:mail.text,originalFrom:mail.from,originalTo:mail.to,attachmentCount:mail.attachments.length,htmlAvailable:mail.htmlAvailable};
+        });
+      }
+      case "/folder/rename":return use(token,body.grantId,async(g,authorize)=>{
+        try{return await backend.renameFolder(g,folder(body.folder),body.name,authorize);}
+        finally{await cache.invalidate(g.grantId);}
+      });
       default:bad("not_found",404);
     }
   }};

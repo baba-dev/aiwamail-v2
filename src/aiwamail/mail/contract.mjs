@@ -9,7 +9,7 @@ export function folder(v="INBOX"){
 }
 export const quote=v=>'"'+v.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';
 export function ref(body){
-  if(!validGrant(body?.grantId)||!uint(body.uid)||!uint(body.uidValidity))bad("invalid_message_reference");
+  if(!validGrant(body?.grantId)||!uint(body.uid)||!uint(body.uidValidity)||typeof body.folder!=="string")bad("invalid_message_reference");
   return {grantId:body.grantId,folder:folder(body.folder),uid:body.uid,uidValidity:body.uidValidity};
 }
 export function page(body){

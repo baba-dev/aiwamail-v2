@@ -54,10 +54,10 @@ export function draftMime(grant,body,id,now=new Date()){
   if(typeof body.text!=="string"||enc.encode(body.text).length>16*1024)bad("draft_too_large",413);
   // Reply linkage is derived from a fetched message by the service, not from arbitrary headers.
   const parent=body.parentMessageId;
-  if(parent!==undefined&&(typeof parent!=="string"||parent.length>250||!/^<[^<>\s]+>$/.test(parent)))bad("invalid_parent_message");
+  if(parent!==undefined&&(typeof parent!=="string"||parent.length>250||/[\s\x00-\x1f\x7f]/.test(parent)||!/^<[^<>\s]+>$/.test(parent)))bad("invalid_parent_message");
   const lines=["From: "+grant.email,"To: "+to.join(",\r\n "),...(cc.length?["Cc: "+cc.join(",\r\n ")]:[]),...(bcc.length?["Bcc: "+bcc.join(",\r\n ")]:[]),"Subject: "+encodeSubject(body.subject),"Date: "+now.toUTCString(),"Message-ID: <aiwamail-draft-"+id+"@"+grant.email.split("@")[1]+">",...(parent?["In-Reply-To: "+parent,"References: "+parent]:[]),"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",base64Utf8(body.text.replace(/\r\n|\r|\n/g,"\r\n")).match(/.{1,76}/g)?.join("\r\n")??"",""];
   return lines.join("\r\n");
 }
-export function attachmentResponse(bytes){
-  return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="download.bin"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
+export function attachmentResponse(bytes,filename="download.bin"){
+  return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+filename.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100)+'"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
 }

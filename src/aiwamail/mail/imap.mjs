@@ -197,5 +197,17 @@ export function makeMailBackend(connect,host){
       return {ok:true,folder:targets[0].id};
     });
   }
-  return {folders,listing,raw,change,createFolder,appendDraft};
+  async function renameFolder(grant,source,name,authorize){
+    const destination=encodeFolderName(name);
+    if(source==="INBOX"||destination==="INBOX"||source===destination)bad("invalid_folder_name");
+    return withMail(grant,async imap=>{
+      const entries=list(await imap.command('LIST "" "*"'));
+      const current=entries.find(x=>x.id===source);
+      if(!current||!current.selectable||current.flags.some(x=>["\\SENT","\\TRASH","\\DRAFTS","\\JUNK","\\ARCHIVE"].includes(x))||entries.some(x=>x.id===destination))bad("folder_rename_unavailable",409);
+      await authorize();
+      try{await imap.command("RENAME "+quote(source)+" "+quote(destination));}catch{bad("mutation_outcome_unknown",409);}
+      return {id:destination,name:decodeFolderName(destination)};
+    });
+  }
+  return {folders,listing,raw,change,createFolder,renameFolder,appendDraft};
 }

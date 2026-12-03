@@ -40,7 +40,7 @@ function renderLogin(message=""){
   const recovery=field("Recovery code (instead of authenticator code)","input",{autocomplete:"off",maxlength:32,dir:"ltr"});
   const error=el("p","error",message);error.setAttribute("role","alert");
   const sign=el("button","primary",tr("Sign in"));sign.type="submit";
-  const form=el("form","",email.wrap,password.wrap,el("details","",el("summary","","Two-step verification"),otp.wrap,recovery.wrap),error,sign);
+  const form=el("form","",email.wrap,password.wrap,el("details","",el("summary","","Two-step verification"),otp.wrap,recovery.wrap),error,sign,button("Forgot mailbox password?",recoveryRequestDialog));
   form.addEventListener("submit",async e=>{e.preventDefault();if(logoutUnconfirmed||sign.disabled)return;sign.disabled=true;error.textContent="";const ticket=epoch;try{await api("auth/login",{email:email.node.value,password:password.node.value,...(otp.node.value?{otp:otp.node.value}:{}),...(recovery.node.value?{recoveryCode:recovery.node.value}:{})});password.node.value="";otp.node.value="";recovery.node.value="";const next=await api("auth/session");if(ticket!==epoch)return;syncSession(next);render();await load(true);}catch(e){if(ticket===epoch){error.textContent=errorText(e);if(e instanceof ApiError&&e.code==="already_authenticated"){try{const next=await api("auth/session");if(ticket===epoch){syncSession(next);render();await load(true);}}catch{}}}}finally{password.node.value="";otp.node.value="";recovery.node.value="";sign.disabled=false;}});
   if(logoutUnconfirmed){sign.disabled=true;form.prepend(el("div","notice","Sign-out could not be confirmed. Mail is hidden on this device.",button("Retry sign out",signOut)));}
   const art=el("section","login-art",logo(),el("div","",el("div","eyebrow","YOUR BUSINESS. YOUR INBOX."),el("h1","",tr("Your mail, in focus.")),el("p","","A quieter, more connected workspace for your existing business email."),el("div","illustration",el("div","bar"),el("div","bar"),el("div","bar"),el("div","inline",icon("lock",20),"Private by design"))),el("small","","AiwaMail Workspace · Development preview"));
@@ -66,7 +66,7 @@ function render(){
     side.append(button("New folder",()=>folderDialog(false),{cls:"navitem",glyph:"plus"}));
     if(folderId!=="INBOX")side.append(button("Rename folder",()=>folderDialog(true),{cls:"navitem"}));
   }
-  side.append(el("h3","","Workspace"),button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),el("div","notice","Calendar, contacts and bookings are planned. Drive is disabled."));
+  side.append(el("h3","","Workspace"),button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}),button("Mailbox account centre",accountCentreDialog,{cls:"navitem",glyph:"user"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),el("div","notice","Calendar, contacts and bookings are planned. Drive is disabled."));
   const title=term?"Search results":selection==="all"?tr("All inboxes"):folderList.find(x=>x.id===folderId)?.name??folderId;
   const listhead=el("div","listhead",el("div","eyebrow","WORKSPACE / MAIL"),el("div","spread",el("h1","",title),button("Compose",()=>composeDialog(),{cls:"mobile-only primary",glyph:"pen"})),el("div","spread",el("span","muted",rows.length+" loaded · "+(loading?"Refreshing…":lastSync?new Date(lastSync).toLocaleTimeString():"Not synced")),term?button("Clear",()=>{term="";load(true);}):null));
   const list=el("section","listpane",listhead);list.setAttribute("aria-label","Messages");
@@ -179,11 +179,12 @@ function composeDialog(context){
   },{cls:"primary",glyph:"send"});
   const save=button("Save draft",async()=>{if(busy||frozen)return;busy=true;modal.dataset.busy="yes";save.disabled=true;send.disabled=true;try{const p=await payload();if(p.attachments.length||p.forwardAttachments)throw new ApiError("draft_attachments_unsupported",409);delete p.attachments;await request("mail/draft/create",p);status.textContent="New draft saved to MIAB.";save.disabled=true;}catch(e){error.textContent=errorText(e);save.disabled=true;status.textContent="Check Drafts before creating another copy.";}finally{busy=false;delete modal.dataset.busy;send.disabled=false;}});
   const aiAssist=button("AI writing assistant",()=>{if(!busy&&!frozen)composeIntelligence(text.node,subject.node,status);},{glyph:"star"});
+  const insertSignature=button("Insert saved signature",async()=>{if(busy||frozen)return;const id=from.node.value;try{const data=await request("mail/account/overview",{grantId:id});if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;const signature=data.profile.signature;if(!signature){notify("No signature saved for this mailbox.");return;}const suffix="\n\n-- \n"+signature;if(!text.node.value.endsWith(suffix))text.node.value+=suffix;}catch(e){notify(errorText(e));}},{glyph:"pen"});
   const closeNote=el("small","muted","Unsubmitted content is kept only in this dialog. Closing discards it. If submission was attempted, check Outbox before creating a new send.");
-  showDialog("Compose",el("div","stack",[from,to,cc,bcc,subject,text,file].map(f=>f.wrap),forwarding,status,error,el("div","inline",send,save,aiAssist,button("Outbox",()=>{if(!busy)outboxDialog();})),closeNote));
+  showDialog("Compose",el("div","stack",[from,to,cc,bcc,subject,text,file].map(f=>f.wrap),forwarding,status,error,el("div","inline",send,save,aiAssist,insertSignature,button("Outbox",()=>{if(!busy)outboxDialog();})),closeNote));
 }
 function linkDialog(){const email=field("Email address","input",{type:"email",required:true,autocomplete:"username"}),password=field("Password","input",{type:"password",required:true,autocomplete:"current-password"});showDialog("Link mailbox",simpleForm([email,password],"Link mailbox",async()=>{await request("auth/link",{email:email.node.value,password:password.node.value});syncSession(await request("auth/session"));modal.close();render();load(true);}));}
-async function accountDialog(){if(!session)return;const s=session;const contents=el("div","stack",el("div","notice","Signed in as "+s.primaryEmail+" · Workspace MFA "+(s.mfaEnabled?"enabled":"off")),preferences(),el("h3","","Connected mailboxes"));for(const m of s.mailboxes)contents.append(el("div","status-row",el("div","spread",el("strong","",m.email),m.primary?el("span","pill","Primary"):button("Unlink",async()=>{try{await request("auth/unlink",{id:m.id});syncSession(await request("auth/session"));render();accountDialog();}catch(e){if(session)notify(errorText(e));}}))));contents.append(button("Link mailbox",linkDialog,{glyph:"plus"}),button("Intelligence settings",intelligenceSettingsDialog,{glyph:"star"}),el("div","sectionline",el("h3","",tr("Security")),button(s.mfaEnabled?"Disable MFA":"Enable MFA",()=>mfaDialog(s.mfaEnabled),{glyph:"lock"}),button("Sessions",sessionsDialog),el("p","muted","Mailbox quota, password change, verified password recovery and alias requests will be added in Phase G.")),sourceLink(),button("Sign out",signOut,{cls:"danger"}));showDialog("Account",contents);}
+async function accountDialog(){if(!session)return;const s=session;const contents=el("div","stack",el("div","notice","Signed in as "+s.primaryEmail+" · Workspace MFA "+(s.mfaEnabled?"enabled":"off")),preferences(),el("h3","","Connected mailboxes"));for(const m of s.mailboxes)contents.append(el("div","status-row",el("div","spread",el("strong","",m.email),m.primary?el("span","pill","Primary"):button("Unlink",async()=>{try{await request("auth/unlink",{id:m.id});syncSession(await request("auth/session"));render();accountDialog();}catch(e){if(session)notify(errorText(e));}}))));contents.append(button("Link mailbox",linkDialog,{glyph:"plus"}),button("Intelligence settings",intelligenceSettingsDialog,{glyph:"star"}),el("div","sectionline",el("h3","",tr("Security")),button(s.mfaEnabled?"Disable MFA":"Enable MFA",()=>mfaDialog(s.mfaEnabled),{glyph:"lock"}),button("Sessions",sessionsDialog),button("Mailbox account centre",accountCentreDialog,{glyph:"user"})),sourceLink(),button("Sign out",signOut,{cls:"danger"}));showDialog("Account",contents);}
 async function sessionsDialog(){try{const {sessions}=await request("auth/sessions");const content=el("div","stack");for(const s of sessions)content.append(el("div","status-row",el("strong","",s.current?"This device":"Other session"),el("small","","Expires "+new Date(s.expiresAt).toLocaleString()),button("Revoke",async()=>{if(!confirm("Revoke this session?"))return;try{await request("auth/revoke",{id:s.id});if(s.current){wipe();renderLogin();}else sessionsDialog();}catch(e){if(session)notify(errorText(e));}},{cls:"danger"})));showDialog("Sessions",content);}catch(e){if(session)notify(errorText(e));}}
 function mfaDialog(enabled){const pw=field("Password","input",{type:"password",required:true,autocomplete:"current-password"});if(enabled){const otp=field("Authenticator code","input",{inputmode:"numeric",maxlength:6}),recovery=field("Or recovery code","input",{maxlength:32,autocomplete:"off"});showDialog("Disable MFA",simpleForm([pw,otp,recovery],"Disable MFA",async()=>{await request("auth/mfa/disable",{password:pw.node.value,otp:otp.node.value,recoveryCode:recovery.node.value});wipe();renderLogin("MFA disabled. Sign in again.");}));return;}
   showDialog("Enable MFA",simpleForm([pw],"Start setup",async()=>{const result=await request("auth/mfa/start",{password:pw.node.value});const p=field("Password","input",{type:"password",required:true,autocomplete:"current-password"}),otp=field("Authenticator code","input",{inputmode:"numeric",maxlength:6,required:true,autocomplete:"one-time-code"});showDialog("Confirm MFA",el("div","stack",el("p","","Add this secret manually in your authenticator app as a time-based six-digit code."),el("div","codeblock",result.secret),simpleForm([p,otp],"Confirm MFA",async()=>{const confirmed=await request("auth/mfa/confirm",{password:p.node.value,otp:otp.node.value});wipe();renderLogin("MFA enabled. Sign in again after saving recovery codes.");showDialog("Recovery codes",el("div","stack",el("p","","Save these single-use codes securely. They will not be shown again."),el("div","codeblock",confirmed.recoveryCodes.join("\n")),button("I have saved the codes",()=>modal.close(),{cls:"primary"})));})));}));}
@@ -197,6 +198,93 @@ function languageField(){const l=field("Target language","select");for(const nam
 async function getAiSettings(){const s=await request("mail/ai/settings",{});aiSettings=s;return s;}
 function aiDisclosure(){return el("div","notice","Groq is an external AI provider. Selected plain text and your instructions are sent to Groq for processing. Do not include confidential data unless authorized. Results may be inaccurate; nothing is sent or booked automatically.");}
 function aiError(e){const codes={ai_consent_required:"Enable Intelligence and confirm the data transfer.",ai_test_not_authorized:"Intelligence is restricted to the configured synthetic mailbox.",ai_budget_or_permission_changed:"AI budget reached or permissions changed. Try later or review settings.",ai_provider_limited:"Groq rate limit reached. Try later.",ai_not_configured:"No approved Groq key is configured.",ai_key_rejected:"Groq did not accept the selected API key.",ai_context_too_large:"Selected text exceeds the pilot context limit. Select shorter text or fewer messages.",ai_settings_changed:"Settings changed; reopen the panel."};return codes[e?.code]??errorText(e);}
+
+function recoveryRequestDialog(){
+ const email=field("Mailbox email","input",{type:"email",required:true,autocomplete:"username"});
+ const code=field("Saved mailbox recovery proof","input",{type:"password",required:true,minlength:64,maxlength:64,autocomplete:"off"});
+ showDialog("Mailbox recovery",el("div","stack",el("div","notice","Use the separate recovery proof saved in Account Centre. This submits a request for administrator review; it does not reset a password or bypass MFA. If you have no proof, contact your existing mail administrator."),simpleForm([email,code],"Submit recovery request",async()=>{
+  await request("auth/recovery/request",{email:email.node.value,code:code.node.value});code.node.value="";modal.close();notify("Request received. If the proof was valid and eligible, it is available for administrator review. Contact your administrator for next steps.");
+ })));
+}
+function accountProofFields(){
+ const password=field("Current MIAB password","input",{type:"password",required:true,autocomplete:"current-password"});
+ const otp=field("Authenticator code if enabled","input",{maxlength:6,inputmode:"numeric",autocomplete:"one-time-code"});
+ const recovery=field("Or workspace MFA recovery code","input",{maxlength:32,autocomplete:"off"});
+ return {fields:[password,otp,recovery],values:()=>({password:password.node.value,otp:otp.node.value,recoveryCode:recovery.node.value})};
+}
+async function accountCentreDialog(){
+ if(!session)return;
+ const select=field("Mailbox","select");
+ for(const m of session.mailboxes){const o=el("option","",m.email);o.value=m.id;o.selected=m.id===selectedMailbox()?.id;select.node.append(o);}
+ const content=el("div","stack",select.wrap),area=el("div","stack");content.append(area);showDialog("Mailbox account centre",content);
+ let version=0;
+ async function refresh(){
+  const id=select.node.value,run=++version;area.replaceChildren(el("p","muted","Loading mailbox account…"));
+  try{
+   const data=await request("mail/account/overview",{grantId:id});
+   if(run!==version||!area.isConnected)return;
+   const quota=el("div","stack",el("p","muted","Reading authoritative MIAB quota…"));
+   const name=field("Workspace display label","input",{maxlength:80,value:data.profile.displayName});
+   const signature=field("Plain-text signature","textarea",{rows:5,maxlength:2048,value:data.profile.signature});
+   area.replaceChildren(el("div","status-row",el("h3","","Mailbox storage"),quota),el("div","status-row",el("h3","","Verified identity"),el("strong","",data.email),el("small","muted","Only the independently authenticated mailbox address is authorized for sending. Aliases require administrator approval and sender authorization.")),el("div","status-row",el("h3","","Personalization"),simpleForm([name,signature],"Save personalization",async()=>{await request("mail/account/profile",{grantId:id,displayName:name.node.value,signature:signature.node.value});notify("Personalization saved. Insert signature from the composer.");})));
+   if(data.primary){
+    area.append(el("div","status-row",el("h3","","Mailbox security"),button("Change password",()=>passwordChangeDialog(id),{disabled:!data.passwordChangeEnabled,glyph:"lock"}),!data.passwordChangeEnabled?el("small","muted","Password adapter not enabled. Use your existing mail administrator or supported webmail password workflow."):null,el("small","muted",data.recoveryConfigured?"An unused recovery proof is configured.":"No unused recovery proof is configured."),button(data.recoveryConfigured?"Replace recovery proof":"Create recovery proof",()=>recoveryEnrollDialog(id),{disabled:!data.reviewRequestsEnabled}),button("Revoke recovery proof and pending recovery requests",()=>recoveryRevokeDialog(id),{disabled:!data.reviewRequestsEnabled,cls:"danger"}),button("Request alias",()=>aliasRequestDialog(id),{disabled:!data.reviewRequestsEnabled}),button("Review requests",()=>accountRequestsDialog(id)),el("small","muted","Alias and recovery requests are recorded for administrator review; they do not provision aliases or reset passwords.")));
+   }
+   try{
+    const q=await request("mail/account/quota",{grantId:id});if(run!==version||!quota.isConnected)return;quota.replaceChildren();
+    if(q.status!=="reported")quota.append(el("p","muted","MIAB did not report a storage limit. No unlimited quota is assumed."));
+    for(const row of q.storage){
+     quota.append(el("div","spread",el("strong","",bytesLabel(row.usedBytes)+" used"),el("span","muted",row.limitBytes>0?bytesLabel(row.limitBytes)+" limit":"Zero limit reported; verify with administrator")));
+     if(row.limitBytes>0){const meter=el("progress","quota-meter");meter.max=row.limitBytes;meter.value=Math.min(row.usedBytes,row.limitBytes);meter.setAttribute("aria-label","Mailbox storage usage");quota.append(meter,el("small","muted",Math.round(row.usedBytes/row.limitBytes*100)+"% used"));}
+    }
+   }catch(e){if(quota.isConnected)quota.replaceChildren(el("p","error",errorText(e)));}
+  }catch(e){if(run===version&&area.isConnected)area.replaceChildren(el("p","error",errorText(e)));}
+ }
+ select.node.addEventListener("change",refresh);await refresh();
+}
+function passwordChangeDialog(id){
+ const proof=accountProofFields(),next=field("New password (12–128 printable ASCII characters)","input",{type:"password",required:true,minlength:12,maxlength:128,autocomplete:"new-password"}),again=field("Confirm new password","input",{type:"password",required:true,autocomplete:"new-password"});
+ showDialog("Change mailbox password",el("div","stack",el("div","notice","Changing the mailbox password signs out all AiwaMail sessions using that mailbox, including linked accounts. Other mail clients may need the new password. If the result is uncertain, contact your administrator; do not retry blindly."),simpleForm([...proof.fields,next,again],"Change password",async()=>{
+  if(next.node.value!==again.node.value){notify("Passwords do not match.");return;}
+  if(!confirm("Change the MIAB password and revoke affected workspace sessions?"))return;
+  try{
+   const result=await request("mail/account/password/change",{grantId:id,...proof.values(),newPassword:next.node.value});
+   wipe();renderLogin(result.state==="changed"?"Password changed. Sign in with your new password.":result.state==="rejected"?"Password change rejected before mutation. Sign in with your existing password.":"Password change outcome is unknown. Contact your administrator before retrying.");
+  }catch(e){
+   // A lost response may follow remote mutation; hide mail and require reauthentication.
+   if(!(e instanceof ApiError)||e.status>=500&&e.code!=="password_adapter_unavailable"){wipe();renderLogin("Password change may have started. Contact your administrator if sign-in fails; do not repeat blindly.");return;}
+   throw e;
+  }
+ })));
+}
+function recoveryEnrollDialog(id){
+ const proof=accountProofFields();
+ showDialog("Create mailbox recovery proof",el("div","stack",el("div","notice","This is separate from workspace MFA recovery codes. Store it offline. Creating a new proof replaces the previous one. A valid proof permits a human-reviewed request, not an automatic password reset."),simpleForm(proof.fields,"Generate recovery proof",async()=>{
+  const result=await request("mail/account/recovery/enroll",{grantId:id,...proof.values()});
+  showDialog("Save recovery proof",el("div","stack",el("p","","Save this secret now; it will not be shown again."),el("div","codeblock",result.code),button("I have saved it",()=>modal.close(),{cls:"primary"})));
+ })));
+}
+function recoveryRevokeDialog(id){
+ const proof=accountProofFields();
+ showDialog("Revoke mailbox recovery proof",el("div","stack",el("div","notice","This invalidates the saved proof and cancels pending recovery requests. It does not change your mailbox password."),simpleForm(proof.fields,"Revoke proof",async()=>{
+  if(!confirm("Revoke the mailbox recovery proof and cancel pending recovery requests?"))return;
+  await request("mail/account/recovery/revoke",{grantId:id,...proof.values()});
+  modal.close();notify("Recovery proof revoked.");accountCentreDialog();
+ })));
+}
+function aliasRequestDialog(id){
+ const proof=accountProofFields(),alias=field("Requested alias (same domain)","input",{type:"email",required:true});
+ showDialog("Request an email alias",el("div","stack",el("div","notice","This creates a review request only. It does not create forwarding or authorize sending from the alias."),simpleForm([alias,...proof.fields],"Submit alias request",async()=>{await request("mail/account/alias",{grantId:id,alias:alias.node.value,...proof.values()});notify("Alias request recorded.");await accountRequestsDialog(id);})));
+}
+async function accountRequestsDialog(id){
+ try{
+  const result=await request("mail/account/requests",{grantId:id}),content=el("div","stack");
+  for(const row of result.items)content.append(el("div","status-row",el("div","spread",el("strong","",row.kind+" · "+row.target),el("span","pill",row.state)),el("small","muted",new Date(row.createdAt).toLocaleString()),row.kind==="alias"&&row.state==="pending"?button("Cancel request",async()=>{try{await request("mail/account/request/cancel",{grantId:id,id:row.id});accountRequestsDialog(id);}catch(e){notify(errorText(e));}}):null));
+  if(!result.items.length)content.append(el("p","muted","No account requests."));
+  showDialog("Account requests",content);
+ }catch(e){notify(errorText(e));}
+}
+
 async function intelligenceSettingsDialog(){
   try{
     const s=await getAiSettings();if(!session)return;

@@ -53,12 +53,21 @@ export function authService({db,keys,verify,now=Date.now}) {
     if(result==="unavailable")fail("mail_server_unavailable",503);
     if(result!=="verified")fail("invalid_credentials",401);
   }
+  const generationSQL="COALESCE((SELECT generation FROM aw_mailbox_security WHERE email=?),0)=? AND NOT EXISTS(SELECT 1 FROM aw_mailbox_security WHERE email=? AND change_claim IS NOT NULL)";
+  const generationArgs=input=>[input.email,input.generation,input.email];
+  async function generation(email){
+    const row=await first("SELECT generation,change_claim FROM aw_mailbox_security WHERE email=?",email);
+    if(row?.change_claim)fail("mailbox_security_review",409);
+    return row?.generation??0;
+  }
   async function authenticateInput(body,ip) {
     const input=credentials(body);
     if(!input)fail("invalid_credentials",401);
     await rate("ip",ip,30);await rate("mailbox",input.email,8);
+    const before=await generation(input.email);
     await verifyPassword(input);
-    return input;
+    if(await generation(input.email)!==before)fail("mailbox_security_changed",409);
+    return {...input,generation:before};
   }
   async function secondFactor(account,body) {
     if(!account.mfa_secret)return;
@@ -86,7 +95,7 @@ export function authService({db,keys,verify,now=Date.now}) {
     const token=randomToken(),sid=randomToken(16),gid=randomToken(16),expires=timestamp+SESSION_MS;
     const envelope=await seal(keys,scope(account.id,sid,gid,input.email),input.password);
     const result=await batch([
-      stmt("INSERT INTO aw_sessions(id,account_id,token_hash,epoch,created_at,expires_at) SELECT ?,id,?,?,?,? FROM aw_accounts WHERE id=? AND epoch=? AND disabled=0 AND (SELECT COUNT(*) FROM aw_sessions WHERE account_id=? AND expires_at>? AND epoch=?)<?",sid,await digest(token),account.epoch,timestamp,expires,account.id,account.epoch,account.id,timestamp,account.epoch,MAX_SESSIONS),
+      stmt("INSERT INTO aw_sessions(id,account_id,token_hash,epoch,created_at,expires_at) SELECT ?,id,?,?,?,? FROM aw_accounts WHERE id=? AND epoch=? AND disabled=0 AND "+generationSQL+" AND (SELECT COUNT(*) FROM aw_sessions WHERE account_id=? AND expires_at>? AND epoch=?)<?",sid,await digest(token),account.epoch,timestamp,expires,account.id,account.epoch,...generationArgs(input),account.id,timestamp,account.epoch,MAX_SESSIONS),
       stmt("INSERT INTO aw_grants(id,session_id,email,credential,is_primary,created_at) SELECT ?,id,?,?,1,? FROM aw_sessions WHERE id=? AND account_id=?",gid,input.email,envelope,timestamp,sid,account.id)
     ]);
     if(rowsChanged(result[0])!==1||rowsChanged(result[1])!==1)fail("session_not_created",409);
@@ -103,7 +112,7 @@ export function authService({db,keys,verify,now=Date.now}) {
     if(input.email===s.primary_email)fail("already_linked",409);
     const gid=randomToken(16),t=now();
     const envelope=await seal(keys,scope(s.account_id,s.id,gid,input.email),input.password);
-    const result=await run("INSERT INTO aw_grants(id,session_id,email,credential,is_primary,created_at) SELECT ?,?,?,?,0,? WHERE EXISTS("+activeSQL+") AND (SELECT COUNT(*) FROM aw_grants WHERE session_id=?)<? ON CONFLICT(session_id,email) DO NOTHING",gid,s.id,input.email,envelope,t,s.id,s.account_id,t,s.id,MAX_MAILBOXES);
+    const result=await run("INSERT INTO aw_grants(id,session_id,email,credential,is_primary,created_at) SELECT ?,?,?,?,0,? WHERE EXISTS("+activeSQL+") AND "+generationSQL+" AND (SELECT COUNT(*) FROM aw_grants WHERE session_id=?)<? ON CONFLICT(session_id,email) DO NOTHING",gid,s.id,input.email,envelope,t,s.id,s.account_id,t,...generationArgs(input),s.id,MAX_MAILBOXES);
     if(rowsChanged(result)!==1)fail("mailbox_not_linked",409);
     return {id:gid,email:input.email,primary:false};
   }
@@ -204,5 +213,6 @@ export function authService({db,keys,verify,now=Date.now}) {
   async function intelligenceReauth(token,body,ip){
     const s=await session(token),a=await reauth(s,body,ip);await secondFactor(a,body);
   }
-  return {login,info,link,unlink,sessions,revoke,logout,startMfa,confirmMfa,disableMfa,withMailbox,assertGrant,invalidateGrant,clean,intelligenceContext,intelligenceReauth};
+  async function recoveryRate(ip){await rate("recovery-ip",ip,5);}
+  return {login,info,link,unlink,sessions,revoke,logout,startMfa,confirmMfa,disableMfa,withMailbox,assertGrant,invalidateGrant,clean,intelligenceContext,intelligenceReauth,recoveryRate};
 }

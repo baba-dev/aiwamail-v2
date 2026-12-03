@@ -12,7 +12,7 @@ const root="ab".repeat(32);
 const keys=await makeKeys(root);
 function localDB(t){
   const sqlite=new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys=ON;"+schema);
+  sqlite.exec("PRAGMA foreign_keys=ON;"+schema+readFileSync(new URL("../src/aiwamail/auth/migrations/0005_account_centre.sql",import.meta.url),"utf8"));
   t.after(()=>sqlite.close());
   const db={prepare(sql){return bind([]);function bind(params){return {bind(...values){return bind(values)},async first(){return sqlite.prepare(sql).get(...params)??null},async all(){return {results:sqlite.prepare(sql).all(...params)}},runSync(){return {meta:{changes:Number(sqlite.prepare(sql).run(...params).changes)}}},async run(){return this.runSync()}}}},async batch(statements){sqlite.exec("BEGIN");try{const out=statements.map(st=>st.runSync());sqlite.exec("COMMIT");return out;}catch(e){sqlite.exec("ROLLBACK");throw e;}}};
   return {db,sqlite};

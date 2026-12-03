@@ -14,6 +14,9 @@ import {accountStore} from "../account/store.mjs";
 import {makeQuotaReader} from "../account/quota.mjs";
 import {passwordAdapter,passwordCoordinator} from "../account/password.mjs";
 import {accountService} from "../account/service.mjs";
+import {davClient} from "../groupware/dav.mjs";
+import {bookingStore} from "../groupware/bookings.mjs";
+import {groupwareService} from "../groupware/service.mjs";
 const COOKIE="__Host-aiwamail-v2";
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers}});
 const expired=()=>COOKIE+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0";
@@ -43,8 +46,8 @@ export function makeHandler(connect,parser) {
     const prefix=isMail?"/api/v2/mail":"/api/v2/auth";
     const path=url.pathname.slice(prefix.length);
     const get=new Set(["/session","/sessions"]);
-    const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable","/recovery/request"]);
-    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard","/ai/settings","/ai/preferences","/ai/run","/account/overview","/account/quota","/account/profile","/account/requests","/account/alias","/account/request/cancel","/account/recovery/enroll","/account/recovery/revoke","/account/password/change"]);
+    const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable","/recovery/request","/booking/page","/booking/request","/booking/status","/booking/cancel"]);
+    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard","/ai/settings","/ai/preferences","/ai/run","/account/overview","/account/quota","/account/profile","/account/requests","/account/alias","/account/request/cancel","/account/recovery/enroll","/account/recovery/revoke","/account/password/change","/groupware/collections","/groupware/list","/groupware/create","/groupware/update","/groupware/delete","/groupware/bookings/list","/groupware/bookings/publish","/groupware/bookings/unpublish","/groupware/bookings/confirm","/groupware/bookings/reconcile","/groupware/bookings/decline"]);
     if(!url.pathname.startsWith(prefix+"/")||(isMail?request.method!=="POST"||!mailPaths.has(path):!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path))))return json({error:"not_found"},404);
     if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
     const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");
@@ -64,6 +67,10 @@ export function makeHandler(connect,parser) {
       if(isMail){
         if(typeof parser!=="function")throw new AuthError("service_unavailable",503);
         const host=configuredHost(env.MIAB_AUTH_HOST),backend=makeMailBackend(connect,host);
+        if(path.startsWith("/groupware/")){
+          const service=groupwareService({auth,dav:davClient({host,base:env.MIAB_DAV_BASE||undefined}),bookings:bookingStore(env.DB,keys),env});
+          return json(await service.dispatch(path,token,body));
+        }
         if(path.startsWith("/account/")){
           const service=accountService({auth,store:accountStore(env.DB,keys),quota:makeQuotaReader(connect,host),coordinator:passwordCoordinator(env.DB),change:passwordAdapter(env),env});
           const result=await service.dispatch(path,token,body,ip);
@@ -82,6 +89,14 @@ export function makeHandler(connect,parser) {
         return result instanceof Response?result:json(result);
       }
       switch(path){
+        case "/booking/page":
+        case "/booking/request":
+        case "/booking/status":
+        case "/booking/cancel":{
+          if(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes")throw new AuthError("not_found",404);
+          const store=bookingStore(env.DB,keys);
+          return json(path.endsWith("/page")?await store.publicPage(body.pageId):path.endsWith("/request")?await store.request(body):await store.guestStatus(body,path.endsWith("/cancel")));
+        }
         case "/recovery/request":{
           await auth.recoveryRate(ip);
           if(env.AIWAMAIL_ACCOUNT_TEST==="yes"&&typeof body.email==="string"&&body.email.toLowerCase()===env.AIWAMAIL_ACCOUNT_TEST_EMAIL?.toLowerCase())await accountStore(env.DB,keys).recovery(body.email,body.code);

@@ -7,7 +7,7 @@ let lang=pref("aw-language","en")==="ar"?"ar":"en",theme=pref("aw-theme",matchMe
 const tr=s=>lang==="ar"?(dictionary[s]??s):s;
 function settings(){document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]').content=theme==="dark"?"#101820":"#152a43";}
 settings();
-const paths={mail:"M3 5h18v14H3z M3 5l9 7 9-7",inbox:"M3 5h18v14H3z M3 14h5l2 3h4l2-3h5",folder:"M3 6h7l2 2h9v12H3z",pen:"M4 20l4-1 12-12-4-4L4 15z M14 5l4 4",user:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21a8 8 0 0 1 16 0",send:"M3 3l19 9-19 9 4-9z M7 12h15",search:"M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6",refresh:"M20 7a9 9 0 1 0 1 10 M20 3v5h-5",star:"M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",trash:"M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6",back:"M14 5l-7 7 7 7 M7 12h14",close:"M6 6l12 12 M18 6L6 18",download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",sun:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2 2 M18 18l2 2 M4 20l2-2 M18 6l2-2",lock:"M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3",file:"M5 3h10l4 4v14H5z M15 3v5h4",more:"M4 12h1 M11 12h2 M19 12h1",plus:"M12 4v16 M4 12h16"};
+const paths={calendar:"M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2",mail:"M3 5h18v14H3z M3 5l9 7 9-7",inbox:"M3 5h18v14H3z M3 14h5l2 3h4l2-3h5",folder:"M3 6h7l2 2h9v12H3z",pen:"M4 20l4-1 12-12-4-4L4 15z M14 5l4 4",user:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21a8 8 0 0 1 16 0",send:"M3 3l19 9-19 9 4-9z M7 12h15",search:"M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6",refresh:"M20 7a9 9 0 1 0 1 10 M20 3v5h-5",star:"M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",trash:"M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6",back:"M14 5l-7 7 7 7 M7 12h14",close:"M6 6l12 12 M18 6L6 18",download:"M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",sun:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 1v3 M12 20v3 M1 12h3 M20 12h3 M4 4l2 2 M18 18l2 2 M4 20l2-2 M18 6l2-2",lock:"M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3",file:"M5 3h10l4 4v14H5z M15 3v5h4",more:"M4 12h1 M11 12h2 M19 12h1",plus:"M12 4v16 M4 12h16"};
 function icon(name,size=19){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("width",size);svg.setAttribute("height",size);svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",paths[name]??paths.mail);svg.append(p);return svg;}
 function el(tag,cls,...children){const node=document.createElement(tag);if(cls)node.className=cls;for(const child of children.flat(Infinity)){if(child!==null&&child!==undefined)node.append(child instanceof Node?child:document.createTextNode(String(child)));}return node;}
 function button(label,fn,{cls="",glyph,disabled=false,title}={}){const b=el("button",cls,glyph?icon(glyph):null,tr(label));b.type="button";b.disabled=disabled;if(title)b.title=title;b.addEventListener("click",fn);return b;}
@@ -66,7 +66,7 @@ function render(){
     side.append(button("New folder",()=>folderDialog(false),{cls:"navitem",glyph:"plus"}));
     if(folderId!=="INBOX")side.append(button("Rename folder",()=>folderDialog(true),{cls:"navitem"}));
   }
-  side.append(el("h3","","Workspace"),button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}),button("Mailbox account centre",accountCentreDialog,{cls:"navitem",glyph:"user"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),el("div","notice","Calendar, contacts and bookings are planned. Drive is disabled."));
+  side.append(el("h3","","Workspace"),button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}),button("Mailbox account centre",accountCentreDialog,{cls:"navitem",glyph:"user"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),button("Calendar",()=>groupwareDialog("calendar"),{cls:"navitem",glyph:"calendar"}),button("Contacts",()=>groupwareDialog("contacts"),{cls:"navitem",glyph:"user"}),button("Bookings",bookingHostDialog,{cls:"navitem",glyph:"calendar"}),el("div","notice","Drive is disabled."));
   const title=term?"Search results":selection==="all"?tr("All inboxes"):folderList.find(x=>x.id===folderId)?.name??folderId;
   const listhead=el("div","listhead",el("div","eyebrow","WORKSPACE / MAIL"),el("div","spread",el("h1","",title),button("Compose",()=>composeDialog(),{cls:"mobile-only primary",glyph:"pen"})),el("div","spread",el("span","muted",rows.length+" loaded · "+(loading?"Refreshing…":lastSync?new Date(lastSync).toLocaleTimeString():"Not synced")),term?button("Clear",()=>{term="";load(true);}):null));
   const list=el("section","listpane",listhead);list.setAttribute("aria-label","Messages");
@@ -285,6 +285,134 @@ async function accountRequestsDialog(id){
  }catch(e){notify(errorText(e));}
 }
 
+
+const utcInput=n=>new Date(n).toISOString().slice(0,16);
+const utcValue=v=>Date.parse(v+":00Z");
+const localDate=n=>Number.isFinite(n)?new Date(n).toLocaleString()+" ("+new Date(n).toISOString().slice(0,16).replace("T"," ")+" UTC)":"Date requires original calendar";
+function groupwareError(e){
+ const codes={dav_test_not_authorized:"DAV is disabled or this mailbox is not the configured synthetic test account.",dav_write_disabled:"Calendar/contact writes are disabled in this pilot.",dav_conflict:"The remote object changed or already exists. Refresh before editing.",dav_write_unknown:"The remote write was not confirmed. Refresh and inspect MIAB; do not repeat blindly.",calendar_availability_unverified:"Recurring, all-day, floating-time or complex entries prevent safe availability verification.",booking_slot_unavailable:"This slot is no longer available. Refresh the booking page.",booking_slot_busy:"The calendar now contains an overlapping appointment.",booking_test_disabled:"Bookings are disabled for this mailbox."};
+ return codes[e?.code]??errorText(e);
+}
+function gwSelect(items,selected){
+ const f=field("Collection","select");for(const item of items){const opt=el("option","",item.name);opt.value=item.id;opt.selected=item.id===selected;f.node.append(opt);}return f;
+}
+async function groupwareDialog(kind,initial={}){
+ if(!session)return;
+ const calendar=kind==="calendar",mail=field("Mailbox","select");
+ for(const m of session.mailboxes){const opt=el("option","",m.email);opt.value=m.id;opt.selected=m.id===(initial.grantId??selectedMailbox()?.id);mail.node.append(opt);}
+ const area=el("div","stack"),body=el("div","stack",el("div","notice",calendar?"MIAB calendar · live DAV data. Complex or externally managed events are read-only in this pilot.":"MIAB address books · live DAV data. Existing complex or external cards are read-only in this pilot."),mail.wrap,area);
+ showDialog(calendar?"Calendar":"Contacts",body);let generation=0;
+ async function refreshCollections(){
+  const run=++generation,id=mail.node.value;area.replaceChildren(el("p","muted","Discovering MIAB collections…"));
+  try{
+   const {items}=await request("mail/groupware/collections",{grantId:id,kind});
+   if(run!==generation||!area.isConnected)return;
+   if(!items.length){area.replaceChildren(el("p","muted","No accessible collections. Create one in your existing calendar or contacts client."));return;}
+   const collection=gwSelect(items,initial.collectionId),list=el("div","stack");
+   const day=field("Start of 30-day view (UTC)","input",{type:"date",value:initial.day??new Date().toISOString().slice(0,10)});
+   const search=field("Filter loaded contacts","input",{type:"search",placeholder:"Name or email"});
+   let listRun=0,records=[];
+   const args=()=>({grantId:id,kind,collectionId:collection.node.value,...(calendar?{start:Date.parse(day.node.value+"T00:00:00Z"),end:Date.parse(day.node.value+"T00:00:00Z")+30*86400000}:{})});
+   function display(){
+    if(!list.isConnected)return;
+    const query=search.node.value.toLowerCase(),filtered=calendar?records:records.filter(x=>[x.name,x.email,x.phone,...x.emails].join(" ").toLowerCase().includes(query));
+    list.replaceChildren();
+    const ordered=calendar?[...filtered].sort((a,b)=>(a.start??Infinity)-(b.start??Infinity)):filtered;
+    for(const item of ordered){
+     const tools=el("div","inline");
+     if(item.editable&&item.etag&&!(calendar&&item.description.startsWith("AiwaMail booking "))){
+      tools.append(button("Edit",()=>groupwareEditor(kind,args(),item),{glyph:"pen"}),button("Delete",async()=>{
+       if(!confirm("Delete this exact MIAB object?"))return;
+       try{await request("mail/groupware/delete",{...args(),id:item.id,etag:item.etag});await refreshList();}catch(e){notify(groupwareError(e));}
+      },{cls:"danger",glyph:"trash"}));
+     }else tools.append(el("small","muted","Read only"));
+     if(!calendar&&item.email)tools.append(button("Copy email",async()=>{try{await navigator.clipboard.writeText(item.email);notify("Email copied.");}catch{notify("Select the address to copy.");}}));
+     list.append(el("div","status-row",el("div","spread",el("strong","",calendar?item.summary||"(Untitled event)":item.name||"(Unnamed contact)"),calendar&&item.complex?el("span","pill","Complex event"):null),calendar?el("p","muted",item.complex?(item.originalStart||"Unknown start")+" — "+(item.originalEnd||"Unknown end"):localDate(item.start)+" — "+localDate(item.end)):el("div","stack",item.emails.map(x=>el("p","",x)),el("p","muted",item.phone)),calendar?el("p","",item.location):null,calendar?el("div","body",item.description):null,tools));
+    }
+    if(!ordered.length)list.append(el("p","muted","No records in this view."));
+   }
+   async function refreshList(){
+    const current=++listRun;list.replaceChildren(el("p","muted","Loading live data…"));try{
+     const response=await request("mail/groupware/list",args());
+     if(run!==generation||current!==listRun||!list.isConnected)return;records=response.items;display();
+    }catch(e){if(current===listRun&&list.isConnected)list.replaceChildren(el("p","error",groupwareError(e)));}
+   }
+   area.replaceChildren(collection.wrap,calendar?day.wrap:search.wrap,el("div","inline",button(calendar?"New event":"New contact",()=>groupwareEditor(kind,args()),{cls:"primary",glyph:"plus"}),button("Refresh",refreshList,{glyph:"refresh"}),calendar?button("Bookings",bookingHostDialog):null),list);
+   collection.node.addEventListener("change",refreshList);day.node.addEventListener("change",refreshList);search.node.addEventListener("input",display);await refreshList();
+  }catch(e){if(run===generation&&area.isConnected)area.replaceChildren(el("p","error",groupwareError(e)));}
+ }
+ mail.node.addEventListener("change",refreshCollections);await refreshCollections();
+}
+function groupwareEditor(kind,args,item){
+ const calendar=kind==="calendar",name=field(calendar?"Event title":"Full name","input",{required:true,maxlength:calendar?240:200,value:calendar?item?.summary??"":item?.name??""});
+ const start=field("Start (UTC)","input",{type:"datetime-local",required:true,value:utcInput(item?.start??Math.ceil(Date.now()/900000)*900000)});
+ const end=field("End (UTC)","input",{type:"datetime-local",required:true,value:utcInput(item?.end??Math.ceil(Date.now()/900000)*900000+1800000)});
+ const location=field("Location","input",{maxlength:300,value:item?.location??""}),description=field("Description","textarea",{rows:4,maxlength:2000,value:item?.description??""});
+ const email=field("Email","input",{type:"email",maxlength:254,value:item?.email??""}),phone=field("Phone","input",{maxlength:80,value:item?.phone??""});
+ const operationId=newKey(),fields=calendar?[name,start,end,location,description]:[name,email,phone];
+ let frozen=null;
+ const status=el("p","notice",calendar?"Times are entered in UTC; the calendar view also displays your local time. This creates a calendar entry, not an invitation.":"This writes a simple vCard to MIAB. External cards are not rewritten.");
+ const form=simpleForm(fields,item?"Save changes":"Create",async()=>{
+  if(frozen){notify("A write may already exist. Return to the collection and inspect it before retrying.");return;}
+  const data=calendar?{summary:name.node.value,start:utcValue(start.node.value),end:utcValue(end.node.value),location:location.node.value,description:description.node.value}:{name:name.node.value,email:email.node.value,phone:phone.node.value};
+  frozen={...args,item:data,...(item?{id:item.id,etag:item.etag}:{operationId})};
+  try{await request("mail/groupware/"+(item?"update":"create"),frozen);notify("Saved to MIAB.");groupwareDialog(kind,{grantId:args.grantId,collectionId:args.collectionId,day:calendar?new Date(data.start).toISOString().slice(0,10):undefined});}
+  catch(e){status.textContent=groupwareError(e);if(e instanceof ApiError&&e.status<500&&e.code!=="dav_conflict")frozen=null;}
+ });
+ showDialog(calendar?"Calendar event":"Contact",el("div","stack",status,form,button("Back",()=>groupwareDialog(kind,{grantId:args.grantId,collectionId:args.collectionId}))));
+}
+async function bookingHostDialog(){
+ if(!session)return;
+ const id=primary()?.id;if(!id)return;
+ const area=el("div","stack",el("p","muted","Loading appointment requests…"));showDialog("Bookings",area);
+ try{
+  const [state,collections]=await Promise.all([request("mail/groupware/bookings/list",{grantId:id}),request("mail/groupware/collections",{grantId:id,kind:"calendar"})]);
+  if(!area.isConnected)return;
+  area.replaceChildren(el("div","notice","Local booking pilot. Publish a checked set of candidate slots for 15 minutes; guests request an appointment, and you explicitly confirm against the live selected calendar. External clients can still race a calendar change. No automatic invitation email."));
+  const page=state.page;
+  if(page){
+   const link=location.origin+"/#booking="+page.id;
+   area.append(el("div","status-row",el("strong","",page.title),el("small","muted",page.publishedUntil>Date.now()?"Request page published until "+localDate(page.publishedUntil):"Not currently published"),el("div","codeblock",link),button("Copy request link",async()=>{try{await navigator.clipboard.writeText(link);notify("Copied local pilot link.");}catch{notify("Select the link to copy.");}}),button("Unpublish",async()=>{try{await request("mail/groupware/bookings/unpublish",{grantId:id});bookingHostDialog();}catch(e){notify(groupwareError(e));}})));
+  }
+  const collection=gwSelect(collections.items,page?.calendarId),title=field("Booking page title","input",{required:true,maxlength:120,value:page?.title??"Book an appointment"});
+  if(page)collection.node.disabled=true;
+  const slots=field("Candidate slots (UTC, one per line: YYYY-MM-DD HH:mm,YYYY-MM-DD HH:mm)","textarea",{rows:5,required:true,placeholder:"2026-12-04 09:00,2026-12-04 09:30"});
+  area.append(el("div","status-row",el("h3","","Publish checked availability"),el("small","muted","15–120 minute appointments on 15-minute boundaries, within 14 days. Up to 24 non-overlapping slots. One calendar per mailbox."),simpleForm([title,collection,slots],"Publish slots",async()=>{
+   const entries=slots.node.value.trim().split(/\r?\n/).map(line=>{const parts=line.split(",").map(x=>x.trim().replace(" ","T"));return {start:utcValue(parts[0]),end:utcValue(parts[1]??"")};});
+   try{await request("mail/groupware/bookings/publish",{grantId:id,title:title.node.value,collectionId:collection.node.value,slots:entries});bookingHostDialog();}catch(e){notify(groupwareError(e));}
+  })));
+  area.append(el("h3","","Appointment requests"));
+  for(const row of state.items){
+   const controls=el("div","inline");
+   if(row.state==="pending"){
+    controls.append(button("Confirm in MIAB",async()=>{if(!confirm("Check the live calendar and confirm this appointment?"))return;try{const data=await request("mail/groupware/bookings/confirm",{grantId:id,id:row.id});notify(data.state==="confirmed"?"Appointment added to MIAB. Contact the guest separately.":"Calendar write uncertain. Inspect MIAB before any further action.");bookingHostDialog();}catch(e){notify(groupwareError(e));}},{cls:"primary"}),button("Decline",async()=>{try{await request("mail/groupware/bookings/decline",{grantId:id,id:row.id});bookingHostDialog();}catch(e){notify(groupwareError(e));}},{cls:"danger"}));
+   }
+   if(["confirming","unknown"].includes(row.state))controls.append(button("Verify existing calendar event",async()=>{try{const result=await request("mail/groupware/bookings/reconcile",{grantId:id,id:row.id});notify("Reconciliation: "+result.state);bookingHostDialog();}catch(e){notify(groupwareError(e));}}));
+   area.append(el("div","status-row",el("div","spread",el("strong","",row.guest.name),el("span","pill",row.state)),el("p","",row.guest.email),el("small","muted",localDate(row.start)+" — "+localDate(row.end)),["confirming","unknown"].includes(row.state)?el("p","error","Inspect the calendar object "+row.id+".ics; do not retry blindly."):null,controls));
+  }
+  if(!state.items.length)area.append(el("p","muted","No appointment requests."));
+ }catch(e){if(area.isConnected)area.replaceChildren(el("p","error",groupwareError(e)));}
+}
+async function guestBooking(pageId){
+ app.replaceChildren();app.setAttribute("aria-busy","false");
+ const main=el("main","login-side booking-guest",logo(),el("h1","","Request an appointment"),el("div","notice","Local development only. Use fictional details. A request holds a candidate slot; it is not confirmed until the host checks the calendar. No email is sent."));main.id="main";const home=el("a","muted","Return to AiwaMail sign-in");home.href="/";main.append(home);app.append(main);
+ const area=el("div","stack"),receipt=field("Existing request receipt","input",{maxlength:32,autocomplete:"off",dir:"ltr"});
+ main.append(area,el("div","sectionline",receipt.wrap,button("Check request status",async()=>{try{const data=await api("auth/booking/status",{pageId,idem:receipt.node.value.trim()});notify("Request status: "+data.state);}catch(e){notify(groupwareError(e));}}),button("Cancel pending request",async()=>{if(!confirm("Cancel this pending request?"))return;try{const data=await api("auth/booking/cancel",{pageId,idem:receipt.node.value.trim()});notify("Request status: "+data.state);}catch(e){notify(groupwareError(e));}},{cls:"danger"})));
+ try{
+  const page=await api("auth/booking/page",{pageId});if(!area.isConnected)return;
+  const slot=field("Available appointment","select");
+  for(const s of page.slots){const opt=el("option","",localDate(s.start)+" — "+localDate(s.end));opt.value=JSON.stringify(s);slot.node.append(opt);}
+  if(!page.slots.length){area.append(el("h2","",page.title),el("p","muted","No available slots."));return;}
+  const name=field("Your name","input",{required:true,maxlength:120}),email=field("Your email","input",{type:"email",required:true,maxlength:254}),idem=newKey();
+  let frozen=null;const status=el("p","notice","Keep your request receipt to check or cancel a pending request.");
+  area.append(el("h2","",page.title),status,simpleForm([slot,name,email],"Request appointment",async()=>{
+   if(!frozen){frozen={pageId,idem,...JSON.parse(slot.node.value),name:name.node.value,email:email.node.value};for(const f of [slot,name,email])f.node.disabled=true;receipt.node.value=idem;}
+   try{const data=await api("auth/booking/request",frozen);status.textContent="Request "+data.state+". Receipt: "+idem;}
+   catch(e){status.textContent=groupwareError(e)+" Keep the same receipt; do not submit another request blindly.";}
+  }));
+ }catch(e){area.replaceChildren(el("p","error",groupwareError(e)));}
+}
+
 async function intelligenceSettingsDialog(){
   try{
     const s=await getAiSettings();if(!session)return;
@@ -358,4 +486,4 @@ let lastInteraction=Date.now();for(const type of ["pointerdown","keydown"])windo
 window.addEventListener("storage",e=>{if(e.key==="aw-signout-pending"&&e.newValue==="yes"){wipe();logoutUnconfirmed=true;renderLogin("Sign-out requested in another tab.");}else if(e.key==="aw-signout-pending"&&e.newValue==="no"&&logoutUnconfirmed){logoutUnconfirmed=false;renderLogin("Signed out in another tab.");}});
 setInterval(()=>{if(session&&navigator.onLine&&document.visibilityState==="visible"&&Date.now()-lastInteraction<300000&&!modal.open&&!loading&&!opened&&!term&&session.mailboxes.length<=4&&Date.now()-lastSync>=pollDelay)load(true);},30000);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
-(async()=>{if(logoutUnconfirmed){renderLogin("Sign-out is pending. Reconnect and retry.");return;}const ticket=epoch;try{const next=await api("auth/session");if(ticket!==epoch)return;syncSession(next);render();await load(true);}catch(e){if(ticket===epoch)renderLogin(e instanceof ApiError&&e.status===401?"":errorText(e));}})();
+(async()=>{const booking=/^#booking=([a-f0-9]{32})$/.exec(location.hash);if(booking){await guestBooking(booking[1]);return;}if(logoutUnconfirmed){renderLogin("Sign-out is pending. Reconnect and retry.");return;}const ticket=epoch;try{const next=await api("auth/session");if(ticket!==epoch)return;syncSession(next);render();await load(true);}catch(e){if(ticket===epoch)renderLogin(e instanceof ApiError&&e.status===401?"":errorText(e));}})();

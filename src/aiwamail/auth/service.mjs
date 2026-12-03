@@ -198,5 +198,11 @@ export function authService({db,keys,verify,now=Date.now}) {
       stmt("DELETE FROM aw_grants WHERE id=? AND session_id=? AND is_primary=0",id,s.id)
     ]);
   }
-  return {login,info,link,unlink,sessions,revoke,logout,startMfa,confirmMfa,disableMfa,withMailbox,assertGrant,invalidateGrant,clean};
+  async function intelligenceContext(token){
+    const s=await session(token);return {accountId:s.account_id,sessionId:s.id,primaryEmail:s.primary_email};
+  }
+  async function intelligenceReauth(token,body,ip){
+    const s=await session(token),a=await reauth(s,body,ip);await secondFactor(a,body);
+  }
+  return {login,info,link,unlink,sessions,revoke,logout,startMfa,confirmMfa,disableMfa,withMailbox,assertGrant,invalidateGrant,clean,intelligenceContext,intelligenceReauth};
 }

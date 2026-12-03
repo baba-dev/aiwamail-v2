@@ -10,3 +10,5 @@
 @media(max-width:520px){.top .search button{font-size:0;min-width:42px;padding:8px}.top>button{font-size:0;min-width:42px;padding:8px}.top button svg{width:19px;height:19px}.top .search{min-width:0}.top{padding-inline:8px}.listhead .spread{flex-wrap:wrap}.letter .toolbar button{min-height:44px}.mobile-nav button{font-size:10px}.mailrow .spread{min-width:0}.dialog-inner{padding:16px}.login-side{padding:24px}}
 
 label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;font-weight:500;overflow-wrap:anywhere}input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#176b70}
+
+.ai-panel{border:1px solid var(--line);border-radius:14px;background:var(--accent2);padding:16px;display:grid;gap:12px}.ai-output{display:grid;gap:12px;overflow-wrap:anywhere}.ai-output .body,.ai-panel .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}.ai-panel button{align-self:start}

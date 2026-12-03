@@ -58,3 +58,9 @@ export function sessionFeatures(env,session){
  const primary=k=>typeof env[k]==="string"&&session.primaryEmail===env[k].toLowerCase();
  return {...flags,deliveryWrite:flags.deliveryWrite&&has("MIAB_DELIVERY_TEST_EMAIL"),ai:flags.ai&&primary("AIWAMAIL_AI_TEST_EMAIL"),accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav:flags.dav&&has("AIWAMAIL_DAV_TEST_EMAIL"),davWrite:flags.davWrite&&has("AIWAMAIL_DAV_TEST_EMAIL"),booking:flags.booking&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingAdmission:flags.bookingAdmission&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingConfirm:flags.bookingConfirm&&primary("AIWAMAIL_DAV_TEST_EMAIL")};
 }
+
+export function pilotMailbox(env,email){
+ if(typeof env.AIWAMAIL_PILOT_MAILBOXES!=="string"||typeof email!=="string")return false;
+ const allowed=env.AIWAMAIL_PILOT_MAILBOXES.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);
+ return allowed.length<=100&&allowed.every(v=>/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(v))&&allowed.includes(email.toLowerCase());
+}

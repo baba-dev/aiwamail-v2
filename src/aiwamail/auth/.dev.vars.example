@@ -25,3 +25,6 @@ AIWAMAIL_DAV_TEST_EMAIL=
 MIAB_DAV_BASE=/cloud/remote.php/dav/
 AIWAMAIL_DAV_WRITE_TEST=no
 AIWAMAIL_BOOKING_TEST=no
+
+# I: explicit list of disposable mailboxes; empty fails closed.
+AIWAMAIL_PILOT_MAILBOXES=

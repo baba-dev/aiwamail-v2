@@ -1,4 +1,4 @@
-import {matchRoute,sessionFeatures,localOrigin,d1Only} from "./policy.mjs";
+import {matchRoute,sessionFeatures,localOrigin,d1Only,pilotMailbox} from "./policy.mjs";
 import { authService,AuthError } from "./service.mjs";
 import { makeKeys } from "./crypto.mjs";
 import { makeVerifier,configuredHost } from "./miab.mjs";
@@ -56,10 +56,13 @@ export function makeHandler(connect,parser) {
       const {success}=await env.AUTH_RATE_LIMIT.limit({key:"local-auth"});
       if(!success)throw new AuthError("rate_limited",429);
       const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY);
-      const auth=authService({db:env.DB,keys,verify:makeVerifier(connect,env.MIAB_AUTH_HOST)});
+      const verify=makeVerifier(connect,env.MIAB_AUTH_HOST);
+      const auth=authService({db:env.DB,keys,verify:input=>pilotMailbox(env,input.email)?verify(input):Promise.resolve("denied")});
       const ip="local-test";
       // Authenticate mail routes before reading larger draft payloads or opening any socket.
       const info=route.authenticated?await auth.info(token):null;
+      if(info&&(!pilotMailbox(env,info.primaryEmail)||info.mailboxes.some(m=>!pilotMailbox(env,m.email))))throw new AuthError("unauthenticated",401);
+      if(info&&!sessionFeatures(env,info)[route.feature])throw new AuthError("not_found",404);
       const body=request.method==="POST"?await readBody(request,route.max):null;
       if(isMail){
         if(typeof parser!=="function")throw new AuthError("service_unavailable",503);

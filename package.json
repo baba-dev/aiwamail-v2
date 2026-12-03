@@ -36,7 +36,8 @@
     "workspace:dev": "node scripts/run-aiwamail-workspace.mjs dev",
     "workspace:migrate": "node scripts/run-aiwamail-workspace.mjs migrate",
     "workspace:bundle": "node scripts/run-aiwamail-workspace.mjs bundle",
-    "workspace:browser": "node scripts/test-aiwamail-workspace-browser.mjs"
+    "workspace:browser": "node scripts/test-aiwamail-workspace-browser.mjs",
+    "workspace:maintain": "node scripts/run-aiwamail-workspace.mjs maintain"
   },
   "cloudflare": {
     "bindings": {}

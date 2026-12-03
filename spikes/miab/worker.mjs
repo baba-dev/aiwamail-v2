@@ -1,5 +1,8 @@
 import { connect } from "cloudflare:sockets";
 import { validateConfig, equalToken, runProbe } from "./protocol.mjs";
+// Local isolate guard, not a distributed idempotency mechanism.
+let sendAttempted=false;
+let active=false;
 const json=(value,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export default {
   async fetch(request,env) {
@@ -14,8 +17,14 @@ export default {
     if (request.body!==null) return json({error:"body_not_allowed"},400);
     const action=url.searchParams.get("action");
     if (action!=="check"&&action!=="send") return json({error:"invalid_action"},400);
-    if (action==="send"&&(!config.allowSend||! /^[a-f0-9]{32}$/.test(url.searchParams.get("id")??""))) return json({error:"send_not_authorized"},403);
-    const result=await runProbe(connect,config,{send:action==="send",id:url.searchParams.get("id")});
-    return json(result,result.error?502:200);
+    const id=url.searchParams.get("id");
+    if (action==="send"&&(!config.allowSend||id?.length!==32||! /^[a-f0-9]{32}$/.test(id))) return json({error:"send_not_authorized"},403);
+    if (active || (action==="send"&&sendAttempted)) return json({error:"probe_already_active_or_send_attempted"},409);
+    active=true;
+    if (action==="send") sendAttempted=true;
+    try {
+      const result=await runProbe(connect,config,{send:action==="send",id});
+      return json(result,result.error?502:200);
+    } finally { active=false; }
   }
 };

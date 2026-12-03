@@ -14,15 +14,15 @@ export function validateConfig(env) {
   const email = env.MIAB_TEST_EMAIL;
   const password = env.MIAB_TEST_PASSWORD;
   const token = env.MIAB_PROBE_TOKEN;
-  if (typeof host !== "string" || host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(host) || /\.(?:local|internal|localhost|invalid|test)$/i.test(host)) fail("invalid_host");
-  if (typeof email !== "string" || email.length > 254 || !/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(email)) fail("invalid_test_email");
+  if (typeof host !== "string" || /[\r\n\s]/.test(host) || host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(host) || /\.(?:local|internal|localhost|invalid|test)$/i.test(host)) fail("invalid_host");
+  if (typeof email !== "string" || /[\r\n\s]/.test(email) || email.length > 254 || !/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(email)) fail("invalid_test_email");
   // This spike supports quoted-string IMAP LOGIN with printable ASCII only.
-  if (typeof password !== "string" || !/^[\x20-\x7e]{1,512}$/.test(password)) fail("invalid_test_password");
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) fail("invalid_probe_token");
+  if (typeof password !== "string" || /[^\x20-\x7e]/.test(password) || !/^[\x20-\x7e]{1,512}$/.test(password)) fail("invalid_test_password");
+  if (typeof token !== "string" || /[^A-Za-z0-9_-]/.test(token) || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) fail("invalid_probe_token");
   return {host, email, password, token, allowSend: env.MIAB_ALLOW_TEST_SEND === "yes"};
 }
 const quote = (s) => {
-  if (typeof s !== "string" || !/^[\x20-\x7e]*$/.test(s)) fail("invalid_imap_string");
+  if (typeof s !== "string" || /[^\x20-\x7e]/.test(s)) fail("invalid_imap_string");
   return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 };
 export function equalToken(a,b) {
@@ -210,7 +210,7 @@ export async function runProbe(connect, config, options={}) {
     await smtpAuth(smtpWire,config);
     out.smtp="ok";
     if (!options.send) return out;
-    if (!config.allowSend || !/^[a-f0-9]{32}$/.test(options.id??"")) fail("test_send_not_authorized");
+    if (!config.allowSend || typeof options.id!=="string" || options.id.length!==32 || !/^[a-f0-9]{32}$/.test(options.id)) fail("test_send_not_authorized");
     if (sent.length!==1) fail("sent_folder_ambiguous");
     const id="<aiwamail-a1-"+options.id+"@"+config.email.split("@")[1]+">";
     out.messageId=id;

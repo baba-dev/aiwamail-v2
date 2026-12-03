@@ -39,7 +39,8 @@ function fixture({dropAfterData=false,rejectLogin=false,oversized=false,existing
   return {connect,commands,ports,closed,get copies(){return copies;}};
 }
 test("configuration rejects injection, private-looking hosts and short secrets",()=>{
-  for(const MIAB_TEST_HOST of ["127.0.0.1","https://box.example.com","box.local","box.example.com\r\n"])assert.throws(()=>validateConfig({MIAB_TEST_HOST,MIAB_TEST_EMAIL:config.email,MIAB_TEST_PASSWORD:config.password,MIAB_PROBE_TOKEN:config.token}));
+  for(const MIAB_TEST_HOST of ["127.0.0.1","https://box.example.com","box.local","box.example.com\r\n","box.example.com\n"])assert.throws(()=>validateConfig({MIAB_TEST_HOST,MIAB_TEST_EMAIL:config.email,MIAB_TEST_PASSWORD:config.password,MIAB_PROBE_TOKEN:config.token}));
+  for(const bad of [{MIAB_TEST_EMAIL:config.email+"\n"},{MIAB_TEST_PASSWORD:config.password+"\n"},{MIAB_PROBE_TOKEN:config.token+"\n"}])assert.throws(()=>validateConfig({MIAB_TEST_HOST:config.host,MIAB_TEST_EMAIL:config.email,MIAB_TEST_PASSWORD:config.password,MIAB_PROBE_TOKEN:config.token,...bad}));
   assert.equal(equalToken("abcd","abce"),false);assert.equal(equalToken("abcd","abcd"),true);
 });
 test("read-only check uses TLS, fragmented replies and PEEK, never sends",async()=>{
@@ -68,4 +69,9 @@ test("auth failure sanitized and oversized literals bounded",async()=>{
   for(const options of [{rejectLogin:true},{oversized:true}]){
     const f=fixture(options),r=await runProbe(f.connect,config);assert.equal(r.imap,"failed");assert.equal(r.smtp,"not_tested");assert.ok(!JSON.stringify(r).includes("secret echoed"));assert.equal(f.closed.length,1);
   }
+});
+
+test("malformed test ID cannot reach SMTP envelope",async()=>{
+  const f=fixture(),r=await runProbe(f.connect,config,{send:true,id:id+"\n"});
+  assert.equal(r.error.code,"test_send_not_authorized");assert.ok(!f.commands.some(s=>s.startsWith("MAIL FROM")));
 });

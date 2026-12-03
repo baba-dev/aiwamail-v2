@@ -137,9 +137,11 @@ test("parameters after the 64th segment are ignored but the value is still found
 test("quoted-printable soft breaks join in one pass and stay bounded", () => {
 	const chunkText = "a".repeat(60_000);
 	const lines = ["BEGIN:VCARD", `NOTE;ENCODING=QUOTED-PRINTABLE:${chunkText}=`, ...Array.from({ length: 80 }, () => `${chunkText}=`), "END:VCARD"];
-	const started = performance.now();
+	const started = process.cpuUsage();
 	const contact = parseVcard(lines.join("\n"));
-	assert.ok(performance.now() - started < 100, `took ${performance.now() - started} ms`);
+	const elapsed = process.cpuUsage(started);
+	const cpuMs = (elapsed.user + elapsed.system) / 1000;
+	assert.ok(cpuMs < 100, `used ${cpuMs} ms CPU`);
 	assert.ok((contact.details.note ?? "").length > 0);
 });
 

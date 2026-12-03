@@ -42,23 +42,23 @@ await build({
 				document.body.appendChild(container);
 				const root = createRoot(container);
 				await act(async () => {
-					root.render(createElement(LanguageProvider, { initialLocale: "en" }, createElement(Panel, { need: "sending" })));
+					root.render(createElement(LanguageProvider, { initialLocale: "en" }, createElement(Panel, { need: "sending", domainId: "test-domain" })));
 				});
 				return async function fillAndSave() {
-					const inputs = container.querySelectorAll("input");
-					const setValue = (input, value) => {
-						const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
-						setter.call(input, value);
-						input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-					};
-					await act(async () => {
-						setValue(inputs[0], "AKIAIOSFODNN7EXAMPLE");
-						setValue(inputs[1], "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
-						setValue(inputs[2], "us-east-1");
-					});
-					await act(async () => {
-						container.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
-					});
+					for (const [label, value] of [["Access key ID (AKIA…)","AKIAIOSFODNN7EXAMPLE"],["Secret access key","wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"],["Region (us-east-1)","us-east-1"]]) {
+						const input = [...container.querySelectorAll("input")].find(el => el.getAttribute("aria-label") === label);
+						// Previously staged fields become text, not inputs; retry the remaining field.
+						if (!input) continue;
+						await act(async () => {
+							const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+							setter.call(input, value);
+							input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+						});
+						const saveLabel = "Save {label}".replace("{label}", label);
+						const save = [...container.querySelectorAll("button")].find(el => el.getAttribute("aria-label") === saveLabel);
+						if (!save) throw Error("Missing staged save control: "+label);
+						await act(async () => save.click());
+					}
 				};
 			}
 		`,

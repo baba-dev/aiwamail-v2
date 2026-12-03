@@ -1,6 +1,9 @@
 import { authService,AuthError } from "./service.mjs";
 import { makeKeys } from "./crypto.mjs";
-import { makeVerifier } from "./miab.mjs";
+import { makeVerifier,configuredHost } from "./miab.mjs";
+import { makeMailBackend } from "../mail/imap.mjs";
+import { mailCache } from "../mail/cache.mjs";
+import { mailService } from "../mail/service.mjs";
 const COOKIE="__Host-aiwamail-v2";
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers}});
 const expired=()=>COOKIE+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0";
@@ -9,28 +12,30 @@ function sessionCookie(request){
   const matches=(request.headers.get("Cookie")??"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+"="));
   return matches.length===1?matches[0].slice(COOKIE.length+1):null;
 }
-async function readBody(request) {
+async function readBody(request,max=4096) {
   if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("Content-Type")??""))throw new AuthError("json_required",415);
   const length=request.headers.get("Content-Length");
-  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>4096))throw new AuthError("body_too_large",413);
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))throw new AuthError("body_too_large",413);
   if(!request.body)throw new AuthError("invalid_json");
   const reader=request.body.getReader();let size=0;const chunks=[];
-  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();throw new AuthError("body_too_large",413);}chunks.push(value);}}
+  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new AuthError("body_too_large",413);}chunks.push(value);}}
   finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
   try {const body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();return body;}
   catch{throw new AuthError("invalid_json");}
 }
-export function makeHandler(connect) {
+export function makeHandler(connect,parser) {
   return async (request,env)=>{
     const url=new URL(request.url);
     // No public/production exposure. Host guard is defense in depth, not a deployment authorization.
     if(url.origin!=="http://127.0.0.1:8790"||env.AIWAMAIL_AUTH_LOCAL!=="yes")return json({error:"not_found"},404);
-    const prefix="/api/v2/auth";
+    const isMail=url.pathname.startsWith("/api/v2/mail/");
+    const prefix=isMail?"/api/v2/mail":"/api/v2/auth";
     const path=url.pathname.slice(prefix.length);
     const get=new Set(["/session","/sessions"]);
     const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable"]);
-    if(!url.pathname.startsWith(prefix+"/")||!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path)))return json({error:"not_found"},404);
+    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context"]);
+    if(!url.pathname.startsWith(prefix+"/")||(isMail?request.method!=="POST"||!mailPaths.has(path):!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path))))return json({error:"not_found"},404);
     if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
     const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");
     if((origin!==null&&origin!==url.origin)||site==="cross-site"||site==="same-site"||(request.method==="POST"&&origin!==url.origin))return json({error:"forbidden"},403);
@@ -43,7 +48,15 @@ export function makeHandler(connect) {
       const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY);
       const auth=authService({db:env.DB,keys,verify:makeVerifier(connect,env.MIAB_AUTH_HOST)});
       const ip="local-test";
-      const body=request.method==="POST"?await readBody(request):null;
+      // Authenticate mail routes before reading larger draft payloads or opening any socket.
+      if(isMail)await auth.info(token);
+      const body=request.method==="POST"?await readBody(request,isMail&&path==="/draft/create"?32768:4096):null;
+      if(isMail){
+        if(typeof parser!=="function")throw new AuthError("service_unavailable",503);
+        const service=mailService({auth,backend:makeMailBackend(connect,configuredHost(env.MIAB_AUTH_HOST)),cache:mailCache(env.DB,keys),parser});
+        const result=await service.dispatch(path,token,body);
+        return result instanceof Response?result:json(result);
+      }
       switch(path){
         case "/login":{
           if(token){

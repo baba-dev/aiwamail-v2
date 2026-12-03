@@ -25,9 +25,9 @@ export async function seal(keys,scope,value) {
   const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(scope),tagLength:128},keys.encrypt,utf8.encode(value));
   return "v1."+hex(iv)+"."+hex(new Uint8Array(encrypted));
 }
-export async function unseal(keys,scope,value) {
+export async function unseal(keys,scope,value,maxHex=4096) {
   const parts=typeof value==="string"?value.split("."):[];
-  if(parts.length!==3 || parts[0]!=="v1" || parts[1].length!==24 || parts[2].length<32 || parts[2].length>4096) throw new Error("invalid_envelope");
+  if(parts.length!==3 || parts[0]!=="v1" || parts[1].length!==24 || parts[2].length<32 || parts[2].length>maxHex) throw new Error("invalid_envelope");
   return text.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unhex(parts[1]),additionalData:aad(scope),tagLength:128},keys.encrypt,unhex(parts[2])));
 }
 const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

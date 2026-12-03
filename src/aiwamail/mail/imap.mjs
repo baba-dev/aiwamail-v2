@@ -51,7 +51,7 @@ function records(frames){
     const line=r.lines.join(" "),uid=Number(/\bUID (\d+)\b/i.exec(line)?.[1]);
     const flags=/\bFLAGS \(([^)]*)\)/i.exec(line)?.[1]?.toUpperCase().split(/\s+/).filter(Boolean);
     const size=Number(/\bRFC822\.SIZE (\d+)\b/i.exec(line)?.[1]);
-    const date=/\bINTERNALDATE "([^"]+)"/i.exec(line)?.[1];
+    const date=/\bINTERNALDATE "([^"]+)"/i.exec(line)?.[1]?.trim();
     // IMAP INTERNALDATE uses DD-Mon-YYYY hh:mm:ss +/-zzzz. Parse explicitly.
     const dm=/^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})$/.exec(date??"");
     let receivedAt=null;
@@ -157,21 +157,23 @@ export function makeMailBackend(connect,host){
       let cmd;
       if(operation==="flag")cmd="UID STORE "+request.uid+" "+(request.value?"+":"-")+"FLAGS.SILENT ("+request.flag+")";
       else{
-        if(!caps.has("MOVE"))bad("move_not_supported",409);
+        if(operation!=="copy"&&!caps.has("MOVE"))bad("move_not_supported",409);
         const folders=list(await imap.command('LIST "" "*"'));
         const target=operation==="trash"?folders.filter(x=>x.selectable&&x.flags.includes("\\TRASH")):folders.filter(x=>x.selectable&&x.id===request.destination);
         if(target.length!==1||target[0].id===request.folder)bad("destination_unavailable",409);
-        cmd="UID MOVE "+request.uid+" "+quote(target[0].id);
+        cmd="UID "+(operation==="copy"?"COPY":"MOVE")+" "+request.uid+" "+quote(target[0].id);
       }
       // Recheck authorization immediately before the mutation. No automatic replay of ambiguous commands.
       await authorize();
       try{await imap.command(cmd);}catch{bad("mutation_outcome_unknown",409);}
+      try {
       if(operation==="flag"){
         const after=checkedRecords(await imap.command("UID FETCH "+request.uid+" (UID FLAGS)"),[request.uid]).get(request.uid);
         if(!after?.flags||after.flags.includes(request.flag.toUpperCase())!==request.value)bad("mutation_outcome_unknown",409);
-      }else{
+      }else if(operation!=="copy"){
         if(checkedRecords(await imap.command("UID FETCH "+request.uid+" (UID)"),[request.uid]).has(request.uid))bad("mutation_outcome_unknown",409);
       }
+      }catch{bad("mutation_outcome_unknown",409);}
       return {ok:true};
     });
   }

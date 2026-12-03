@@ -185,5 +185,18 @@ export function authService({db,keys,verify,now=Date.now}) {
     if(!await first(activeSQL,s.id,s.account_id,now())||!await first("SELECT 1 FROM aw_grants WHERE id=? AND session_id=?",id,s.id))fail("unauthenticated",401);
     return operation({email:grant.email,password,grantId:grant.id,sessionId:s.id,accountId:s.account_id});
   }
-  return {login,info,link,unlink,sessions,revoke,logout,startMfa,confirmMfa,disableMfa,withMailbox,clean};
+  async function assertGrant(token,id) {
+    const s=await session(token);
+    if(!validId(id)||!await first("SELECT 1 FROM aw_grants WHERE id=? AND session_id=? AND EXISTS("+activeSQL+")",id,s.id,s.id,s.account_id,now()))fail("not_found",404);
+  }
+  async function invalidateGrant(token,id) {
+    const s=await session(token);
+    if(!validId(id))fail("not_found",404);
+    // Primary denial invalidates this session; secondary denial removes only this grant.
+    await batch([
+      stmt("DELETE FROM aw_sessions WHERE id=? AND account_id=? AND EXISTS(SELECT 1 FROM aw_grants WHERE id=? AND session_id=? AND is_primary=1)",s.id,s.account_id,id,s.id),
+      stmt("DELETE FROM aw_grants WHERE id=? AND session_id=? AND is_primary=0",id,s.id)
+    ]);
+  }
+  return {login,info,link,unlink,sessions,revoke,logout,startMfa,confirmMfa,disableMfa,withMailbox,assertGrant,invalidateGrant,clean};
 }

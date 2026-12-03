@@ -1,4 +1,4 @@
-import {matchRoute,features,localOrigin,d1Only} from "./policy.mjs";
+import {matchRoute,sessionFeatures,localOrigin,d1Only} from "./policy.mjs";
 import { authService,AuthError } from "./service.mjs";
 import { makeKeys } from "./crypto.mjs";
 import { makeVerifier,configuredHost } from "./miab.mjs";
@@ -59,7 +59,7 @@ export function makeHandler(connect,parser) {
       const auth=authService({db:env.DB,keys,verify:makeVerifier(connect,env.MIAB_AUTH_HOST)});
       const ip="local-test";
       // Authenticate mail routes before reading larger draft payloads or opening any socket.
-      if(isMail||path==="/features")await auth.info(token);
+      const info=route.authenticated?await auth.info(token):null;
       const body=request.method==="POST"?await readBody(request,route.max):null;
       if(isMail){
         if(typeof parser!=="function")throw new AuthError("service_unavailable",503);
@@ -107,8 +107,8 @@ export function makeHandler(connect,parser) {
           const result=await auth.login(body,ip);
           return json({sessionId:result.sessionId,expiresAt:result.expires},200,{"Set-Cookie":cookie(result.token,result.expires)});
         }
-        case "/features":return json(features(env));
-        case "/session":return json(await auth.info(token));
+        case "/features":return json(sessionFeatures(env,info));
+        case "/session":return json({...info,features:sessionFeatures(env,info)});
         case "/sessions":return json({sessions:await auth.sessions(token)});
         case "/link":return json(await auth.link(token,body,ip),201);
         case "/unlink":await auth.unlink(token,body.id);return json({ok:true});

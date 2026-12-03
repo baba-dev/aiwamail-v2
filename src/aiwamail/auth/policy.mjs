@@ -5,7 +5,8 @@ function add(prefix,method,paths,feature,max=4096,authenticated=prefix===MAIL){
  for(const path of paths)entries.push(Object.freeze({url:prefix+path,path,method,feature,max,authenticated,isMail:prefix===MAIL}));
 }
 add(AUTH,"GET",["/session","/sessions","/features"],"core",0,true);
-add(AUTH,"POST",["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable"],"core");
+add(AUTH,"POST",["/login","/logout"],"core");
+add(AUTH,"POST",["/link","/unlink","/revoke","/mfa/start","/mfa/confirm","/mfa/disable"],"core",4096,true);
 add(AUTH,"POST",["/recovery/request"],"recoveryRequest");
 add(AUTH,"POST",["/booking/page","/booking/request"],"bookingAdmission");
 add(AUTH,"POST",["/booking/status","/booking/cancel"],"booking");
@@ -49,4 +50,11 @@ export function d1Only(env){
  if(forbidden.some(k=>env[k]!==undefined&&env[k]!==null&&env[k]!==""))return false;
  if(env.DATABASE_DRIVER&&env.DATABASE_DRIVER!=="d1"||env.MAILFLARE_DB_DIALECT&&env.MAILFLARE_DB_DIALECT!=="sqlite"||env.MAILFLARE_RUNTIME&&env.MAILFLARE_RUNTIME!=="worker")return false;
  return typeof env.DB?.prepare==="function"&&typeof env.DB?.batch==="function"&&typeof env.DB?.createDrizzle!=="function";
+}
+
+export function sessionFeatures(env,session){
+ const flags=features(env),mailboxes=session.mailboxes??[];
+ const has=k=>typeof env[k]==="string"&&mailboxes.some(m=>m.email===env[k].toLowerCase());
+ const primary=k=>typeof env[k]==="string"&&session.primaryEmail===env[k].toLowerCase();
+ return {...flags,deliveryWrite:flags.deliveryWrite&&has("MIAB_DELIVERY_TEST_EMAIL"),ai:flags.ai&&primary("AIWAMAIL_AI_TEST_EMAIL"),accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav:flags.dav&&has("AIWAMAIL_DAV_TEST_EMAIL"),davWrite:flags.davWrite&&has("AIWAMAIL_DAV_TEST_EMAIL"),booking:flags.booking&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingAdmission:flags.bookingAdmission&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingConfirm:flags.bookingConfirm&&primary("AIWAMAIL_DAV_TEST_EMAIL")};
 }

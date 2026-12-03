@@ -21,7 +21,7 @@ try{
   const page=await context.newPage();
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   const grant="a".repeat(32),id="b".repeat(32);
-  const session={primaryEmail:"synthetic@example.com",mfaEnabled:false,mailboxes:[{id:grant,email:"synthetic@example.com",primary:true}]};
+  const session={features:{deliveryWrite:true,ai:false,dav:false,booking:false},primaryEmail:"synthetic@example.com",mfaEnabled:false,mailboxes:[{id:grant,email:"synthetic@example.com",primary:true}]};
   const mail={grantId:grant,folder:"INBOX",uid:1,uidValidity:1,receivedAt:Date.now(),seen:false,starred:false,headers:{from:"Example Sender",subject:"Synthetic message"}};
   let logged=false,queued=[],sends=0;
   await page.route("**/api/v2/**",async route=>{
@@ -44,6 +44,8 @@ try{
   await page.getByLabel("Password",{exact:true}).fill("synthetic");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await page.getByRole("button",{name:/Synthetic message/}).click();
+  assert.equal(await page.getByRole("button",{name:"Calendar",exact:true}).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Intelligence",exact:true}).count(),0);
   await page.getByText("Private synthetic text",{exact:false}).waitFor();
   assert.equal(await page.evaluate(()=>window.bad),undefined);
   assert.equal(await page.locator(".letter script").count(),0);

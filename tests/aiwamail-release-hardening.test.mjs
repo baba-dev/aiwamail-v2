@@ -25,3 +25,18 @@ test("simple reply draft retains authoritative parent; complex or foreign-thread
  await assert.rejects(readEditableDraft(g,source,{openDraft:async()=>new TextEncoder().encode(withChain)},parser),e=>e.code==="draft_thread_unsupported");
  await assert.rejects(readEditableDraft(g,source,{openDraft:async()=>new TextEncoder().encode(raw.replace("From: alice@example.com","From: other@example.com"))},parser),e=>e.code==="draft_thread_unsupported");
 });
+
+test("offline pilot plan fails closed on missing evidence, wrong revision, unmeasured capacity and excess pilot scope",async()=>{
+ const {evaluatePilotPlan}=await import("../src/aiwamail/operations/pilot-plan.mjs");
+ const {GATES}=await import("../src/aiwamail/operations/launch.mjs");
+ const sha="a".repeat(40),now=1800000000000;
+ const launch={version:1,sha,mailboxes:["pilot@example.com"],additionalMonthlyCost:0,expiresAt:now+86400000,evidence:Object.fromEntries(GATES.map(name=>[name,{status:"passed",sha,checkedAt:now,reference:"synthetic fixture"}]))};
+ const capacity={sha,checkedAt:now,sample:{users:100,domains:15,requestsPerUserDay:10,cpuP99Ms:1,subrequestsP99:2,subrequestsMax:3,d1ReadRowsPerRequest:10,d1WriteRowsPerRequest:1,miabConnectionsPeak:2,groqRequestsDay:10,groqTokensDay:100},budget:{requestsDay:100000,cpuMs:10,subrequests:50,d1ReadRowsDay:5000000,d1WriteRowsDay:100000,miabConnections:20,groqRequestsDay:1000,groqTokensDay:200000}};
+ const plan={launch,capacity,hostname:"mails.aiwamediagroup.com",miabHost:"box.example-fixture.net",d1DatabaseId:"12345678-1234-1234-1234-123456789abc",miabBackupReference:"fixture",d1RestoreReference:"fixture",rollbackReference:"fixture",incidentOwnerReference:"fixture",approvedRecipientPolicyReference:"fixture",publicBookings:false,passwordBridge:false,additionalMonthlyCost:0};
+ assert.equal(evaluatePilotPlan(plan,{sha,now}).ready,true);
+ assert.equal(evaluatePilotPlan(plan,{sha,now}).productionActivation,false);
+ for(const changed of [{launch:{...launch,mailboxes:Array.from({length:6},(_,i)=>"pilot"+i+"@example.com")}},{launch:{...launch,mailboxes:["p@example.com","p@example.net"]}},{capacity:{...capacity,sha:"b".repeat(40)}},{capacity:{...capacity,sample:{...capacity.sample,subrequestsMax:49}}},{publicBookings:true},{passwordBridge:true},{miabHost:"mails.aiwamediagroup.com"},{d1DatabaseId:"00000000-0000-4000-8000-000000000001"}]){
+  assert.equal(evaluatePilotPlan({...plan,...changed},{sha,now}).ready,false);
+ }
+ assert.equal(evaluatePilotPlan({}, {sha,now}).ready,false);
+});

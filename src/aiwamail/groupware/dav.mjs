@@ -102,7 +102,7 @@ export function davClient({host,base="/cloud/remote.php/dav/",fetcher=fetch}){
  }
  async function report(g,kind,id,range){
   const path=await collection(g,kind,id);
-  const body=kind==="calendar"?XML+"<c:calendar-query"+ns+"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\"><c:time-range start=\""+date(range.start)+"\" end=\""+date(range.end)+"\"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>":XML+"<a:addressbook-query"+ns+"><d:prop><d:getetag/><a:address-data/></d:prop></a:addressbook-query>";
+  const body=kind==="calendar"?XML+"<c:calendar-query"+ns+"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\"><c:time-range start=\""+date(range.start)+"\" end=\""+date(range.end)+"\"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>":XML+"<a:addressbook-query"+ns+"><d:prop><d:getetag/><a:address-data/></d:prop><a:filter/></a:addressbook-query>";
   const rows=await call(g,path,"REPORT",body,{Depth:"1"});
   if(rows.length>100)bad("dav_record_limit",413);
   const records=[],ids=new Set();

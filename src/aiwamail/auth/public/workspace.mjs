@@ -179,7 +179,7 @@ function composeDialog(context){
   },{cls:"primary",glyph:"send"});
   const save=button("Save draft",async()=>{if(busy||frozen)return;busy=true;modal.dataset.busy="yes";save.disabled=true;send.disabled=true;try{const p=await payload();if(p.attachments.length||p.forwardAttachments)throw new ApiError("draft_attachments_unsupported",409);delete p.attachments;await request("mail/draft/create",p);status.textContent="New draft saved to MIAB.";save.disabled=true;}catch(e){error.textContent=errorText(e);save.disabled=true;status.textContent="Check Drafts before creating another copy.";}finally{busy=false;delete modal.dataset.busy;send.disabled=false;}});
   const aiAssist=button("AI writing assistant",()=>{if(!busy&&!frozen)composeIntelligence(text.node,subject.node,status);},{glyph:"star"});
-  const insertSignature=button("Insert saved signature",async()=>{if(busy||frozen)return;const id=from.node.value;try{const data=await request("mail/account/overview",{grantId:id});if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;const signature=data.profile.signature;if(!signature){notify("No signature saved for this mailbox.");return;}text.node.value+="\n\n-- \n"+signature;}catch(e){notify(errorText(e));}},{glyph:"pen"});
+  const insertSignature=button("Insert saved signature",async()=>{if(busy||frozen)return;const id=from.node.value;try{const data=await request("mail/account/overview",{grantId:id});if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;const signature=data.profile.signature;if(!signature){notify("No signature saved for this mailbox.");return;}const suffix="\n\n-- \n"+signature;if(!text.node.value.endsWith(suffix))text.node.value+=suffix;}catch(e){notify(errorText(e));}},{glyph:"pen"});
   const closeNote=el("small","muted","Unsubmitted content is kept only in this dialog. Closing discards it. If submission was attempted, check Outbox before creating a new send.");
   showDialog("Compose",el("div","stack",[from,to,cc,bcc,subject,text,file].map(f=>f.wrap),forwarding,status,error,el("div","inline",send,save,aiAssist,insertSignature,button("Outbox",()=>{if(!busy)outboxDialog();})),closeNote));
 }
@@ -252,7 +252,7 @@ function passwordChangeDialog(id){
    wipe();renderLogin(result.state==="changed"?"Password changed. Sign in with your new password.":result.state==="rejected"?"Password change rejected before mutation. Sign in with your existing password.":"Password change outcome is unknown. Contact your administrator before retrying.");
   }catch(e){
    // A lost response may follow remote mutation; hide mail and require reauthentication.
-   if(!(e instanceof ApiError)||e.status>=500){wipe();renderLogin("Password change may have started. Contact your administrator if sign-in fails; do not repeat blindly.");return;}
+   if(!(e instanceof ApiError)||e.status>=500&&e.code!=="password_adapter_unavailable"){wipe();renderLogin("Password change may have started. Contact your administrator if sign-in fails; do not repeat blindly.");return;}
    throw e;
   }
  })));

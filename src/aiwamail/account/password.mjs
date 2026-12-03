@@ -4,15 +4,20 @@ export function newPassword(value,old){
  if(typeof value!=="string"||value.length<12||value.length>128||/[^\x20-\x7e]/.test(value)||value===old)bad("invalid_new_password");
  return value;
 }
+export function adapterConfig(env){
+ let url;try{url=new URL(env.MIAB_PASSWORD_ADAPTER_URL);}catch{return null;}
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/v1/password/change"||typeof env.MIAB_PASSWORD_ADAPTER_TOKEN!=="string"||!/^[a-f0-9]{64}$/.test(env.MIAB_PASSWORD_ADAPTER_TOKEN))return null;
+ return {url:url.toString(),token:env.MIAB_PASSWORD_ADAPTER_TOKEN};
+}
 export function passwordAdapter(env,fetcher=fetch){
  return async (email,current,next)=>{
   // No admin credentials in Worker. Host/path are fixed operator configuration.
-  let url;try{url=new URL(env.MIAB_PASSWORD_ADAPTER_URL);}catch{bad("password_adapter_unavailable",503);}
-  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/v1/password/change"||typeof env.MIAB_PASSWORD_ADAPTER_TOKEN!=="string"||!/^[a-f0-9]{64}$/.test(env.MIAB_PASSWORD_ADAPTER_TOKEN))bad("password_adapter_unavailable",503);
+  const config=adapterConfig(env);if(!config)bad("password_adapter_unavailable",503);
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),25000);
   try{
-   const result=await fetcher(url.toString(),{method:"POST",redirect:"error",cache:"no-store",signal:abort.signal,headers:{Authorization:"Bearer "+env.MIAB_PASSWORD_ADAPTER_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({email,currentPassword:current,newPassword:next})});
+   const result=await fetcher(config.url,{method:"POST",redirect:"error",cache:"no-store",signal:abort.signal,headers:{Authorization:"Bearer "+config.token,"Content-Type":"application/json"},body:JSON.stringify({email,currentPassword:current,newPassword:next})});
    if(result.body)await result.body.cancel();
+   if(result.headers.get("X-AiwaMail-Adapter")!=="password-v1")return "unknown";
    return result.status===204?"changed":result.status===422?"rejected":"unknown";
   }catch{return "unknown";}finally{clearTimeout(timer);}
  };

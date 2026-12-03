@@ -14,8 +14,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-def valid_password(value, minimum=1):
-    return isinstance(value, str) and minimum <= len(value) <= 128 and all(32 <= ord(c) <= 126 for c in value)
+def valid_password(value, minimum=1, maximum=128):
+    return isinstance(value, str) and minimum <= len(value) <= maximum and all(32 <= ord(c) <= 126 for c in value)
 
 def config():
     host = os.environ["MIAB_IMAP_HOST"]
@@ -52,7 +52,7 @@ def change(host, allowed, key, payload):
     if not isinstance(payload, dict) or set(payload) != {"email", "currentPassword", "newPassword"}:
         return 422
     email, old, new = payload["email"], payload["currentPassword"], payload["newPassword"]
-    if email != allowed or not valid_password(old) or not valid_password(new, 12) or old == new:
+    if email != allowed or not valid_password(old, maximum=512) or not valid_password(new, 12) or old == new:
         return 422
     if not verify(host, email, old):
         return 422
@@ -80,6 +80,7 @@ def main():
         def reply(self, status):
             self.send_response(status)
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-AiwaMail-Adapter", "password-v1")
             self.send_header("Content-Length", "0")
             self.end_headers()
         def do_POST(self):

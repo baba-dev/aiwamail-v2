@@ -14,7 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  workspace:
+    name: Workspace integration
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -26,13 +27,28 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run workspace:syntax
       - run: npm run workspace:check
       - run: npm run workspace:test
       - run: npm run workspace:migrate
       - run: npm run workspace:bundle
+      - run: npm run workspace:runtime
       - run: npx playwright install --with-deps chromium
       - run: npm run workspace:browser
       - run: python3 -m py_compile adapters/miab-account/password_adapter.py
+  legacy:
+    name: Upstream regression compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run db:bundle
       - run: npm run lint
       - run: npx tsc --noEmit

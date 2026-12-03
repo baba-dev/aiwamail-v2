@@ -8,7 +8,7 @@ CREATE TABLE aw_delivery (
   message_id TEXT NOT NULL UNIQUE,
   envelope TEXT,
   state TEXT NOT NULL CHECK(state IN ('queued','submitting','data_pending','accepted','rejected','failed_safe','unknown','cancelled')),
-  sent_state TEXT NOT NULL DEFAULT 'none' CHECK(sent_state IN ('none','pending','checking','appending','unknown','verified','conflict')),
+  sent_state TEXT NOT NULL DEFAULT 'none' CHECK(sent_state IN ('none','pending','checking','checking_unknown','appending','unknown','verified','conflict')),
   claim TEXT,
   sent_claim TEXT,
   lease_until INTEGER,

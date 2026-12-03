@@ -1,3 +1,7 @@
 # Local synthetic mailbox only. Never use real customer credentials.
 MIAB_AUTH_HOST=box.example.com
 AIWAMAIL_AUTH_KEY=
+
+# Phase D: disabled by default. Only a disposable mailbox may send to itself.
+MIAB_DELIVERY_TEST_SEND=no
+MIAB_DELIVERY_TEST_EMAIL=

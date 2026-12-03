@@ -17,6 +17,9 @@ for(const dir of [root,resolve(root,"src/aiwamail/auth")]){
  }
 }
 if(names.size)throw Error("Forbidden settings: "+[...names].sort().join(", "));
+const audit=spawnSync(process.execPath,[resolve(root,"scripts/check-aiwamail-workspace.mjs")],{cwd:root,stdio:"inherit"});
+if(audit.error)throw audit.error;
+if(audit.status!==0)throw Error("Workspace boundary check failed");
 const c=JSON.parse(readFileSync(resolve(root,config),"utf8"));
 if(c.workers_dev!==false||c.preview_urls!==false||c.routes||c.route||c.triggers||c.vars?.AIWAMAIL_AUTH_LOCAL!=="yes"||c.dev?.ip!=="127.0.0.1"||c.dev?.port!==8790||c.d1_databases?.length!==1||c.d1_databases[0].binding!=="DB"||c.d1_databases[0].remote!==false||c.d1_databases[0].database_id!=="00000000-0000-4000-8000-000000000001")throw Error("Local configuration not approved");
 const args=mode==="dev"?["dev","--local","--ip","127.0.0.1","--port","8790"]:mode==="migrate"?["d1","migrations","apply","DB","--local"]:mode==="maintain"?["d1","execute","DB","--local","--file","scripts/aiwamail-maintenance.sql"]:["deploy","--dry-run","--outdir",".wrangler/aiwamail-bundle"];

@@ -26,3 +26,7 @@ Node 22, npm ci; npm run workspace:check; npm run workspace:test; npm run worksp
 6. Operator-approved isolated production configuration, rollback, monitoring, support and recovery runbooks; owner approval before production DNS/route change.
 
 Do not declare production-ready solely because a PR merges. No deployed resources or live data touched.
+
+## Focused verification — 2026-12-03
+
+At b39479a62d815ade8114a99b7268737f96420ae1, seven changed JavaScript files syntax parsed; both policy regression scenarios passed in a JS harness with a URL shim, covering all 60 exact routes (22 disabled by default) and session capabilities. All seven SQL migrations plus the operator maintenance SQL were reconstructed from repository content, matched their exact committed Git blob SHA-1 hashes, and executed in native SQLite. Verified session/grant/cache expiry, pre-DATA safe failure, DATA uncertainty preservation, Sent uncertainty preservation, queued content preservation, expired publication, unknown booking holds, password quarantine preservation, repeat maintenance and foreign-key integrity. This does not establish workerd/D1 compatibility. Further changes restrict public booking admission to the currently approved pilot mailbox and run the boundary check before every local command. Existing legacy root commands are retained for historical regression compatibility; use workspace:* for the isolated application. Native test suite and browser not executed; GitHub checkout DNS unavailable, no Actions run observed. Production blocked.

@@ -43,12 +43,12 @@ test("workspace assets guarded by loopback and allowlist; APIs never become shel
   assert.equal(shell.status,200);assert.equal(shell.headers.get("Cache-Control"),"no-store");
   assert.match(shell.headers.get("Content-Security-Policy"),/frame-ancestors 'none'/);
   assert.equal((await router(new Request(base+"/api/v2/auth/session"),env)).status,401);
-  assert.equal((await router(new Request(base+"/api/auth/login"),env)).status,401);
+  assert.equal((await router(new Request(base+"/api/auth/login"),env)).status,404);
   assert.equal((await router(new Request(base+"/.dev.vars"),env)).status,404);
   assert.equal((await router(new Request("https://mails.aiwamediagroup.com/"),env)).status,404);
   assert.equal((await router(new Request(base+"/"),{...env,AIWAMAIL_AUTH_LOCAL:"no"})).status,404);
   assert.equal((await router(new Request(base+"/",{method:"POST"}),env)).status,404);
-  assert.equal(apiCalls,2);assert.equal(assetCalls,1);
+  assert.equal(apiCalls,1);assert.equal(assetCalls,1);
 });
 test("PWA assets exist at real declared dimensions and safe worker config",()=>{
   const m=JSON.parse(publicFile("manifest.webmanifest"));

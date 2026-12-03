@@ -30,7 +30,13 @@
     "start:node": "node scripts/aiwamail-release-block.mjs",
     "dev:node": "node scripts/aiwamail-release-block.mjs",
     "test:e2e": "playwright test",
-    "check:foundation": "node --test tests/aiwamail-foundation.test.mjs"
+    "check:foundation": "node --test tests/aiwamail-foundation.test.mjs",
+    "workspace:check": "node scripts/check-aiwamail-workspace.mjs",
+    "workspace:test": "node --test tests/aiwamail-*.test.mjs",
+    "workspace:dev": "node scripts/run-aiwamail-workspace.mjs dev",
+    "workspace:migrate": "node scripts/run-aiwamail-workspace.mjs migrate",
+    "workspace:bundle": "node scripts/run-aiwamail-workspace.mjs bundle",
+    "workspace:browser": "node scripts/test-aiwamail-workspace-browser.mjs"
   },
   "cloudflare": {
     "bindings": {}

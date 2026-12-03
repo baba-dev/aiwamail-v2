@@ -195,3 +195,13 @@ test("translations interpolate {vars}, keep unknown placeholders and default to 
 	assert.equal(i18n.createTranslator("pt-BR", await i18n.loadMessages("pt-BR"))("navigation.inbox", { count: 2 }), "Entrada");
 	assert.equal(i18n.getDirection("en"), "ltr");
 });
+
+test("catalog alignment preserves translations and makes fallback explicit", () => {
+	const catalog = i18n.alignCatalog({ "navigation.inbox": "Entrada", "list.total": "{wrong} mensagens", "obsolete.control": "stale", "thread.attachmentCount.few": "{count} arquivos" });
+	assert.equal(catalog["navigation.inbox"], "Entrada");
+	assert.equal(catalog["list.total"], en["list.total"]);
+	assert.equal(catalog["navigation.editFolder"], en["navigation.editFolder"]);
+	assert.equal(Object.hasOwn(catalog, "obsolete.control"), false);
+	assert.equal(catalog["thread.attachmentCount.few"], "{count} arquivos");
+	assert.throws(() => i18n.alignCatalog([]));
+});

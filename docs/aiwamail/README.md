@@ -1,31 +1,34 @@
-# AiwaMail v2 — product and engineering charter
+# AiwaMail v2 — approved product and engineering charter
 
-Status: DRAFT / owner review required. Baseline: Mailflare fork at 4bfd81436d2c5ef647ab6160c5ce85db63239376. This documentation proposes changes; it does not authorize overriding upstream decisions or deploying to production.
+Status: Owner-approved product direction, 2026-12-03. Baseline: Mailflare fork at 4bfd81436d2c5ef647ab6160c5ce85db63239376. Technical verification and release gates remain open; this is not authorization to deploy or change production DNS.
 
 ## Mission
-Deliver an elegant, AI-assisted customer workspace for existing AiwaMail subscribers. Cloudflare Workers is the Free-first application platform; Groq is the default free-tier AI provider. Existing Mail-in-a-Box (MIAB) infrastructure remains authoritative for mail and administrative provisioning. No mailbox migration or MX cutover.
+AiwaMail Workspace is a premium, AI-assisted client portal for existing AiwaMail customers, delivered at https://mails.aiwamediagroup.com. The initial population is approximately 15 domains and 100 users (not measured daily concurrency). One existing Mail-in-a-Box server owns mail, account administration, quotas and authorized addresses. Customers use the workspace; operators continue administering mail via MIAB.
 
-## Confirmed constraints
-- Customers use the workspace; the operator continues using the existing MIAB admin panel.
-- Modern responsive mail UX and Groq are core. Calendar, contacts, bookings, Drive and collaboration are valuable but phased.
-- Retain AGPL notices, attribution and corresponding-source availability for modified network-accessible code. Review separate assets, dependencies and upstream licensing/entitlement terms; do not assume commercial features are freely enabled.
-- No real customer data or secrets in development, fixtures, logs, GitHub or public docs.
-- Preserve upstream instructions in AGENTS.md, including explicit approval of decision overrides and all three database dialect migrations, until an owner-approved ADR changes them.
+## Binding product decisions
+- Zero incremental hosting cost: Cloudflare Free for development and production; existing VPS capacity may be used for a narrowly scoped adapter only if direct Worker transport fails. No paid hosting, paid inference fallback, new server purchase or automatic upgrade. Capacity is a launch gate, not a promise.
+- Existing MIAB email/password login, optional workspace MFA. Multiple individually authenticated mailboxes per workspace account, unified inbox, independent credential and revocation lifecycle.
+- Bounded encrypted caching and smart synchronization, no full durable email mirror. MIAB remains authoritative; no migration and no MX cutover.
+- D1-only application database target. Explicitly approved departure from upstream's three-dialect requirement; reconcile AGENTS.md and migration/test/backup tooling in A0 before any D1-only schema changes. Existing production-independent baseline preserved until tests pass.
+- Central free Groq with optional customer-supplied Groq keys. Rewrite, summary, translation, contextual reply, mailbox chat/search, meeting assistance and opt-in automatic incoming-mail analysis. No unattended sending or paid fallback.
+- Launch includes Mail, AI, Account Centre, Calendar, Contacts and Bookings. Prefer existing MIAB CalDAV/CardDAV when supported. Drive and unrelated collaboration disabled at launch.
+- Clear mailbox-specific quota, password change, verified recovery, session management, allowed identities and alias requests. No customer-controlled mailbox provisioning, quota changes, arbitrary aliases or mail admin.
+- Modern design, Fluent-quality mobile interactions, desktop and mobile responsive layouts, installable PWA, accessible light/dark themes. English and Arabic RTL are proposed baseline localization retained from the earlier charter.
+- Retain AGPL notices and offer corresponding source. Audit commercial feature gates and separately licensed assets before implementation; no assumed right to bypass entitlements.
+- No customer messages, passwords, keys or recovery material in GitHub, public docs, fixtures or logs.
 
-## Proposed scope
-P0: MIAB-backed login, mailbox operations, correct SMTP submission and Sent reconciliation, tenant isolation, secure sessions, modern mail UX, on-demand Groq writing and summarization, Cloudflare resource controls, staging and fallback to existing webmail.
-P1: quota display, allowed identities, verified password change, security center, bilingual English/Arabic RTL, PWA, calendar/contacts and bookings subject to authority decisions.
-P2: optional Drive, delegated/shared mailboxes, advanced agents, recovery workflows and additional collaboration. Do not expose incomplete functionality in navigation or APIs.
+## Delivery priorities
+P0 foundations: fork CI, license review, transport spike, identity and isolation, mail correctness, responsive UI, basic Groq actions, zero-cost profiling.
+P1 required for launch: account centre and verified recovery, remaining AI capabilities including bounded opt-in automatic analysis, multi-mailbox UX, calendar/contacts/booking, installability and pilot release gates.
+Deferred: Drive, delegated/team shared mailboxes, generalized MCP access, third-party mail servers, unrelated collaboration. Disabled routes must reject requests, not merely disappear from menus.
 
-## Non-goals
-No new mail hosting, MX changes, DNS write permissions, self-registration, arbitrary server connections, domain provisioning, customer-managed quotas or MIAB admin UI replacement. No automatic sending by AI. No permanent second mail store by default. No paid provider or infrastructure upgrade without owner approval.
-
-## Success gates (proposed)
-A pilot test account logs in with its existing credentials; messages, folders, flags and deletions agree with Roundcube/another IMAP client; sending uses MIAB and yields one Sent copy; repeated ambiguous requests cannot silently duplicate delivery. Two unrelated users cannot access each other's mail, data, agents, attachments or realtime subscriptions. Free-tier CPU, requests, rows, queues and storage are measured under a defined workload. AI failure never prevents email use. Arabic/English layout and mobile keyboard flows pass. No live DNS/MIAB configuration changes are needed.
+## Success gates
+A real synthetic/test mailbox logs in, lists folders, reads and sends with correct Sent reconciliation; actions agree with other IMAP clients. Every linked mailbox is explicitly authenticated and scoped; two unrelated users and same-domain users cannot access each other's data. No production MX or MIAB internals change. All 100-user workload scenarios are profiled within observed Cloudflare and existing VPS headroom, without extra hosting cost. AI failures never block mail. Recovery, quotas, password rotation, calendar/contacts and booking flows pass acceptance tests. PWA installs on supported platforms and does not cache sensitive responses in a service worker. If gates fail, optimize or stop rollout; do not upgrade plans.
 
 ## Documents
 - [Architecture and modification map](architecture.md)
 - [Delivery roadmap and release gates](roadmap.md)
-- [Owner decision register](decisions.md)
+- [Approved owner decisions and verification register](decisions.md)
+- [Implementation and acceptance contracts](implementation-contracts.md)
 
 Upstream references: [README](../../README.md), [AGENTS](../../AGENTS.md), [providers](../providers.md), [assistant](../email-assistant-and-mcp.md), [Cloudflare configuration](../../wrangler.jsonc).

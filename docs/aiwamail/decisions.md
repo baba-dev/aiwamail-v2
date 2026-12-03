@@ -1,24 +1,34 @@
-# Owner decision register
+# Owner decision register — 2026-12-03
 
-Status: OPEN. Defaults below are recommendations, not approvals. Record accepted answers, rationale, date and owner in ADRs before affected implementation. Never put live hosts if confidential, passwords, API keys or customer lists in this public repository.
+Status: product decisions accepted; verification items and unselected operational details remain open. Owner submitted the configuration brief on 2026-12-03. The following records explicit choices, not inferred approval of unrelated changes. No secrets or private infrastructure addresses belong in this public repository.
 
-| ID | Question | Proposed default |
+| ID | Status | Decision |
 |---|---|---|
-| D01 | One MIAB server or multiple now/later? Approximate version and supported IMAP/SMTP/DAV? | One fixed server now; adapter can grow to allowlisted multiple instances |
-| D02 | Is a separate lightweight HTTPS bridge acceptable if direct Worker TCP fails free-tier tests? Where could it run? | Direct first; bridge on separate existing VPS only if required, never modify MIAB-managed internals |
-| D03 | Login and persistence: existing MIAB email/password only? Remember me, MFA/passkeys, background sends? | Existing mailbox credentials, workspace MFA, session-bound encrypted credential; opt-in persistent credential only after review |
-| D04 | Are customers one mailbox per account, multiple mailboxes, or delegated/shared teams? Can a domain have a customer manager? | Individual mailbox only at MVP; explicit delegation later; MIAB admin only |
-| D05 | Number of mailboxes, daily active users, peak concurrency, typical mailbox and attachment sizes? | Measure pilot 25–50 active users; do not claim capacity until load tested |
-| D06 | Strict zero-dollar Cloudflare or Free-first with explicit $5 fallback? Which resources/account are already shared? | Strict Free for development; owner approval before paid production upgrade; disable nonessential jobs first |
-| D07 | Is caching headers and short-lived message/attachment content allowed, or metadata only? Background sync/push vs on-open? | Private bounded metadata, on-demand sync, no durable body mirror; consider encrypted short TTL cache after privacy review |
-| D08 | Groq one centrally managed organization or customer BYOK? Which tasks and budgets? | Central free-only key; opt-in user-triggered drafting, rewriting, summaries and EN/AR translation; hard global/user limits |
-| D09 | Launch feature set: mail+AI first, or Calendar/Contacts/Bookings/Drive at launch? | Mail+AI first, then calendar/contacts/bookings; Drive later |
-| D10 | Calendar/contacts authority: existing MIAB DAV or independent Cloudflare workspace? | Inspect MIAB DAV first, prefer sync with existing customer data if reliable; choose single authority |
-| D11 | Drive policy: disabled, small allowance, or paid add-on? | Disabled for MVP; later per-user and global R2 cap, private sharing |
-| D12 | Password self-service scope: verified change, forgot-password recovery, alias request vs self-create? | Change own password only with reauth; approved identities only; recovery via verified external channel or support later |
-| D13 | UI name, customer URL, brand assets, languages, design style and PWA? | AiwaMail Workspace, dedicated webmail hostname, official Aiwa assets, light/dark, EN/AR RTL, mobile-first PWA |
-| D14 | Distribution and upstream licensing: public source/AGPL compliance, paid Pro/Team entitlement strategy? | Preserve notices, publish corresponding source; audit terms and implement needed functionality compliantly; no assumed license bypass |
-| D15 | Retain three database dialects or intentionally Cloudflare D1-only? Keep Docker fallback? | Keep upstream compatibility until explicitly approved; D1 production target |
-| D16 | Existing webmail fallback, staging host/test account, CI/CD release policy? | Existing Roundcube fallback; isolated staging, synthetic fixtures, manually approved production deployment |
-| D17 | Privacy: AI processing consent, Oman data-transfer review, retention/deletion policies? | Opt-in AI, minimize context, verify provider settings/terms, redact logs, documented retention and customer consent |
-| D18 | Internal operator controls for AI quotas/features and diagnostics, separate from MIAB? | Small operator-only workspace settings; no mail server administration |
+| D01 | Accepted / verify | Single existing MIAB server. Discover version and supported protocols through safe staging tests; no server address in public docs. |
+| D02 | Accepted | Cloudflare-first direct mail transport; separately hosted adapter on existing VPS capacity only as fallback. No additional hosting spend. Actual fallback host pending. |
+| D03 | Accepted / verify | Existing MIAB email/password, optional workspace MFA. Encrypted session-bound credentials proposed; exact lifetime and unattended credential capability pending security validation. |
+| D04 | Accepted | Multiple individually authenticated mailboxes with unified inbox. No implied team delegation/domain-wide access. |
+| D05 | Accepted / measure | Approximately 15 domains, 100 users. Peak concurrency, message sizes, daily traffic unknown; benchmark realistic workloads and conservative stress scenarios. |
+| D06 | Accepted | Absolutely zero additional hosting cost. No paid Workers plan, paid add-ons, new VPS or metered overages. If impossible, stop and report; do not weaken correctness/security. |
+| D07 | Accepted | Bounded encrypted caching, smart synchronization; MIAB authoritative, no full mirror. TTL/byte/row thresholds provisional and subject to profiling. |
+| D08 | Accepted | Central free Groq plus optional customer keys. Rewrite, summary, translation, reply, mailbox chat, meeting assistance, automatic analysis. Auto analysis explicitly opt-in and budget-limited; no auto-send. |
+| D09 | Accepted | Launch Mail + AI + Account Centre + Calendar + Contacts + Bookings. |
+| D10 | Accepted / verify | Integrate MIAB CalDAV/CardDAV if supported. Discover DAV version, endpoints, auth and sync capability; alternative authority needs approval if unsupported. |
+| D11 | Accepted | Drive disabled initially; enforce server-side and UI disablement. |
+| D12 | Accepted / verify | Quota display, authorized identities, signatures, password change, verified recovery, session management and alias requests. Recovery proof/channel and alias approval workflow to validate; no customer privileges for quota/domain/mailbox provisioning. |
+| D13 | Accepted | AiwaMail Workspace at mails.aiwamediagroup.com. Modern design, Fluent-quality mobile UI and installable PWA. EN/AR and light/dark retained as proposed defaults, official asset files pending. |
+| D14 | Open legal gate | Existing AGPL obligations apply; preserve notices and corresponding source access. Review Pro/Team gates and separately licensed assets before touching them. No authorization to bypass. |
+| D15 | Accepted | Cloudflare D1-only. Explicit approval to change upstream three-dialect architecture for this fork; A0 must reconcile policy, tests, migration tooling and historical migration handling. Do not remove unrelated features or license terms. |
+| D16 | Pending operational details | Production hostname selected, staging/test account, existing webmail fallback and deployment authority to verify. Default isolated staging, no production deployment from PR. |
+| D17 | Pending compliance verification | Default explicit consent, minimal AI content and retention, encrypted caches, no content logging; verify Oman data-transfer/privacy requirements and provider terms before pilot. |
+| D18 | Proposed operator boundary | Narrow workspace-only configuration/diagnostics (AI quotas, feature flags, health); all mail administration remains MIAB. No customer admin access. |
+
+## Approved upstream decision overrides
+- Local password/account system -> MIAB-backed authentication with individual mailbox grants and optional workspace MFA.
+- Native delivery/storage/domain provisioning -> MIAB authority, external adapter, no public signup, no native domain/MX management in this deployment.
+- Three DB dialects -> D1-only for AiwaMail.
+- Launch feature scope -> Drive disabled, required workspace modules as above; central free AI plus optional customer keys.
+These are product-level approvals. In each implementation PR identify the exact existing decision and source, use AGENTS.md's override header, and avoid unrelated changes. CI fork enablement is part of the agreed preparation plan; upstream license gating remains unapproved for change.
+
+## Open implementation gates (not another product questionnaire)
+MIAB version and fixed host, actual free-tier account consumption/billing configuration, test identities, IMAP/SMTP/DAV capability, recovery proof design, license/entitlement review, approved production release window and official brand assets. Operational details should be provided securely when needed, never pasted in public docs. No production deploy or DNS change has occurred.

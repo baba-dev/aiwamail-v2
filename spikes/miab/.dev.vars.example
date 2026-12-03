@@ -1,0 +1,6 @@
+# Dedicated synthetic test account only. Copy to .dev.vars; never commit.
+MIAB_TEST_HOST=box.example.com
+MIAB_TEST_EMAIL=aiwamail-test@example.com
+MIAB_TEST_PASSWORD=
+MIAB_PROBE_TOKEN=
+MIAB_ALLOW_TEST_SEND=no

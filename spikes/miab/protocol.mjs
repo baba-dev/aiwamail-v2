@@ -292,3 +292,31 @@ export async function withImapConnection(connect,config,operation,limits={}) {
     return await operation(imap);
   } finally {if(wire)await wire.close();}
 }
+
+// Phase D submission: only the caller's durable fence permits DATA bytes.
+// No retry; every RCPT must be accepted before DATA; no partial submission.
+export async function submitSmtp(connect,config,payload,beforeData) {
+  let wire,armed=false;
+  const validAddress=v=>typeof v==="string"&&v.length<=254&&!/[\s\x00-\x1f\x7f]/.test(v)&&/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(v);
+  if(!validAddress(config.email)||!Array.isArray(payload.recipients)||payload.recipients.length<1||payload.recipients.length>25||!payload.recipients.every(validAddress)||typeof payload.raw!=="string"||!payload.raw.endsWith("\r\n")||encoder.encode(payload.raw).length>128*1024||/[^\x20-\x7e\r\n\t]/.test(payload.raw)||/\r(?!\n)|(?<!\r)\n/.test(payload.raw))return {state:"failed_safe",code:"invalid_payload"};
+  try{
+    wire=await openWire(connect,config.host,465,Date.now()+20_000);
+    await smtpAuth(wire,config);
+    await expect(wire,"MAIL FROM:<"+config.email+">",[250]);
+    for(const rcpt of payload.recipients){
+      const reply=await expect(wire,"RCPT TO:<"+rcpt+">",[250,251,252]);
+    }
+    await expect(wire,"DATA",[354]);
+    // The callback checks the live grant and commits the data_pending state
+    // with a matching unexpired claim. If it fails, close without transmitting.
+    await beforeData();
+    armed=true;
+    await wire.write(payload.raw.replace(/(^|\r\n)\./g,"$1..")+".\r\n");
+    const response=await smtpReply(wire);
+    if(response.code===250)return {state:"accepted",code:null};
+    if(response.code>=400&&response.code<=599)return {state:"rejected",code:"smtp_data_rejected"};
+    return {state:"unknown",code:"smtp_unexpected_response"};
+  }catch(e){
+    return {state:armed?"unknown":"failed_safe",code:armed?"smtp_outcome_unknown":"smtp_pre_data_failed"};
+  }finally{if(wire)await wire.close();}
+}

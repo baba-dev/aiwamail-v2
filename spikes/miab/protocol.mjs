@@ -36,7 +36,7 @@ class Wire {
     this.maxResponse=limits.response??MAX_RESPONSE; this.maxLiteral=limits.literal??MAX_LITERAL;
     this.socket = socket; this.deadline = deadline;
     this.reader = socket.readable.getReader(); this.writer = socket.writable.getWriter();
-    this.buf = new Uint8Array(0); this.total = 0;
+    this.buf = new Uint8Array(4096); this.start=0; this.end=0; this.scan=0; this.total = 0;
     // Avoid unhandled rejection from a closed socket; reads/writes still report failure.
     socket.closed?.catch(() => {});
   }
@@ -53,28 +53,39 @@ class Wire {
     if (done || !value) fail("connection_closed");
     this.total += value.byteLength;
     if (this.total > this.maxResponse) fail("response_limit");
-    const next = new Uint8Array(this.buf.length + value.byteLength);
-    next.set(this.buf); next.set(value,this.buf.length); this.buf = next;
+    const unread=this.end-this.start;
+    if(this.end+value.byteLength>this.buf.length){
+      const needed=unread+value.byteLength;
+      if(needed<=this.buf.length)this.buf.copyWithin(0,this.start,this.end);
+      else{
+        const next=new Uint8Array(Math.min(this.maxResponse,Math.max(needed,this.buf.length*2)));
+        next.set(this.buf.subarray(this.start,this.end));this.buf=next;
+      }
+      this.scan=Math.max(0,this.scan-this.start);
+      this.start=0;this.end=unread;
+    }
+    this.buf.set(value,this.end);this.end+=value.byteLength;
   }
   async line() {
     for (;;) {
-      for (let i = 0; i + 1 < this.buf.length; i++) {
+      for (let i = Math.max(this.start,this.scan); i + 1 < this.end; i++) {
         if (this.buf[i] === 13 && this.buf[i+1] === 10) {
-          if (i > MAX_LINE) fail("line_limit");
-          const line = decoder.decode(this.buf.subarray(0,i));
-          this.buf = this.buf.slice(i+2);
+          if (i-this.start > MAX_LINE) fail("line_limit");
+          const line = decoder.decode(this.buf.subarray(this.start,i));
+          this.start=i+2;this.scan=this.start;
           return line;
         }
       }
-      if (this.buf.length > MAX_LINE + 1) fail("line_limit");
+      if (this.end-this.start > MAX_LINE + 1) fail("line_limit");
+      this.scan=Math.max(this.start,this.end-1);
       await this.more();
     }
   }
   async bytes(n) {
     if (!Number.isSafeInteger(n) || n < 0 || n > this.maxLiteral) fail("literal_limit");
-    while (this.buf.length < n) await this.more();
-    const out = this.buf.slice(0,n);
-    this.buf = this.buf.slice(n);
+    while (this.end-this.start < n) await this.more();
+    const out = this.buf.slice(this.start,this.start+n);
+    this.start+=n;this.scan=this.start;
     return out;
   }
   async write(s) { await this.within(this.writer.write(encoder.encode(s))); }

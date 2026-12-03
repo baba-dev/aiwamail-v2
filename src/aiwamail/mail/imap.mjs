@@ -116,7 +116,7 @@ export function makeMailBackend(connect,host){
       // Conditional cache only for latest INBOX page, on a fresh server-authenticated selection with MODSEQ.
       const cacheKey={folder:request.folder,uidValidity:state.uidValidity,uidNext:state.uidNext,modseq:state.modseq,count:state.count,limit:request.limit};
       const eligible=cache&&!request.cursor&&!request.term&&request.folder==="INBOX"&&state.modseq;
-      if(eligible){const hit=await cache.get(grant,cacheKey);if(hit)return {...hit,state,cached:true};}
+      if(eligible){try{const hit=await cache.get(grant,cacheKey);if(hit)return {...hit,state,cached:true};}catch{/* Optional cache. */}}
       const filter=request.term?" TEXT "+quote(searchTerm(request.term)):"";
       const uids=searchUids(await imap.command("UID SEARCH UID "+low+":"+high+filter),low,high);
       const selected=uids.slice(0,request.limit);
@@ -130,8 +130,13 @@ export function makeMailBackend(connect,host){
       const result={state,items,nextCursor:next>1?{uidValidity:state.uidValidity,before:next}:null,cached:false};
       // No cache write if selection can have changed during the fetch; confirm server revision.
       if(eligible){
-        const after=await select(imap,request.folder,state.uidValidity);
-        if(after.modseq===state.modseq&&after.uidNext===state.uidNext&&after.count===state.count)await cache.put(grant,cacheKey,result);
+        try{
+          const after=await select(imap,request.folder,state.uidValidity);
+          if(after.modseq===state.modseq&&after.uidNext===state.uidNext&&after.count===state.count)await cache.put(grant,cacheKey,result);
+        }catch(e){
+          if(e instanceof AuthError&&e.code==="uidvalidity_changed")throw e;
+          // Do not fail a completed read just because optional cache validation failed.
+        }
       }
       return result;
     });

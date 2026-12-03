@@ -31,3 +31,7 @@ Header partial 4 KiB, 20 messages/page, 128 UID search window, 500 parsed folder
 
 ## Verification and release gates
 Run local migrations using B's Wrangler config, then npm ci and node --test tests/aiwamail-mail-engine.test.mjs tests/aiwamail-auth.test.mjs tests/aiwamail-miab-probe.test.mjs. Native regression fixtures include fragmented replies, stale UIDVALIDITY, cross-grant denials, wrong UID, explicit mutations, lost response, bounded cache conditions, MIME and draft injection. Actual MIAB test accounts, D1/workerd, existing client agreement, edge CPU/free quotas, full CI and UI integration remain release gates. Test mutation only on disposable synthetic mailbox; no production DNS or MX changes. No claim of complete production mail engine until large/HTML messages, broader Unicode search, draft lifecycle, robust global pagination and the gates above are resolved.
+
+## Additional regression coverage
+
+The shared IMAP wire buffer now uses amortized growth, unread-byte compaction and incremental CRLF scanning instead of reallocating and rescanning the full unread buffer for every chunk. Optional cache failures are isolated from completed mail reads; UIDVALIDITY mismatches still force restart. Native cache tests cover encrypted revision/grant binding, expiry, FK revocation, oversized values and the global row cap. Run `node --test tests/aiwamail-mail-cache.test.mjs` along with the other suites. Mocked-stream verification does not establish native runtime, D1 or real MIAB compatibility.

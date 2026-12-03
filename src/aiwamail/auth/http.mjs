@@ -8,6 +8,8 @@ import { deliveryLedger } from "../delivery/ledger.mjs";
 import { deliveryService } from "../delivery/service.mjs";
 import { makeSentReconciler } from "../delivery/sent.mjs";
 import { submitSmtp } from "../../../spikes/miab/protocol.mjs";
+import {intelligenceStore} from "../intelligence/store.mjs";
+import {intelligenceService} from "../intelligence/service.mjs";
 const COOKIE="__Host-aiwamail-v2";
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers}});
 const expired=()=>COOKIE+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0";
@@ -38,7 +40,7 @@ export function makeHandler(connect,parser) {
     const path=url.pathname.slice(prefix.length);
     const get=new Set(["/session","/sessions"]);
     const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable"]);
-    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard"]);
+    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard","/ai/settings","/ai/preferences","/ai/run"]);
     if(!url.pathname.startsWith(prefix+"/")||(isMail?request.method!=="POST"||!mailPaths.has(path):!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path))))return json({error:"not_found"},404);
     if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
     const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");
@@ -54,10 +56,14 @@ export function makeHandler(connect,parser) {
       const ip="local-test";
       // Authenticate mail routes before reading larger draft payloads or opening any socket.
       if(isMail)await auth.info(token);
-      const body=request.method==="POST"?await readBody(request,isMail&&path==="/delivery/queue"?128*1024:isMail&&path==="/draft/create"?32768:4096):null;
+      const body=request.method==="POST"?await readBody(request,isMail&&path==="/ai/run"?8192:isMail&&path==="/delivery/queue"?128*1024:isMail&&path==="/draft/create"?32768:4096):null;
       if(isMail){
         if(typeof parser!=="function")throw new AuthError("service_unavailable",503);
         const host=configuredHost(env.MIAB_AUTH_HOST),backend=makeMailBackend(connect,host);
+        if(path.startsWith("/ai/")){
+          const service=intelligenceService({auth,store:intelligenceStore(env.DB,keys),backend,parser,env});
+          return json(await service.dispatch(path,token,body,ip));
+        }
         if(path.startsWith("/delivery/")){
           const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
           return json(await service.dispatch(path,token,body));

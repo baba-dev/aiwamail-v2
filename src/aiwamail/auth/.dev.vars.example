@@ -5,3 +5,9 @@ AIWAMAIL_AUTH_KEY=
 # Phase D: disabled by default. Only a disposable mailbox may send to itself.
 MIAB_DELIVERY_TEST_SEND=no
 MIAB_DELIVERY_TEST_EMAIL=
+
+# Phase F: operator must verify free account and use synthetic mail only.
+AIWAMAIL_AI_TEST=no
+AIWAMAIL_AI_TEST_EMAIL=
+GROQ_FREE_CONFIRMED=no
+GROQ_API_KEY=

@@ -395,7 +395,7 @@ async function bookingHostDialog(){
 }
 async function guestBooking(pageId){
  app.replaceChildren();app.setAttribute("aria-busy","false");
- const main=el("main","login-side booking-guest",logo(),el("h1","","Request an appointment"),el("div","notice","Local development only. Use fictional details. A request holds a candidate slot; it is not confirmed until the host checks the calendar. No email is sent."));main.id="main";app.append(main);
+ const main=el("main","login-side booking-guest",logo(),el("h1","","Request an appointment"),el("div","notice","Local development only. Use fictional details. A request holds a candidate slot; it is not confirmed until the host checks the calendar. No email is sent."));main.id="main";const home=el("a","muted","Return to AiwaMail sign-in");home.href="/";main.append(home);app.append(main);
  const area=el("div","stack"),receipt=field("Existing request receipt","input",{maxlength:32,autocomplete:"off",dir:"ltr"});
  main.append(area,el("div","sectionline",receipt.wrap,button("Check request status",async()=>{try{const data=await api("auth/booking/status",{pageId,idem:receipt.node.value.trim()});notify("Request status: "+data.state);}catch(e){notify(groupwareError(e));}}),button("Cancel pending request",async()=>{if(!confirm("Cancel this pending request?"))return;try{const data=await api("auth/booking/cancel",{pageId,idem:receipt.node.value.trim()});notify("Request status: "+data.state);}catch(e){notify(groupwareError(e));}},{cls:"danger"})));
  try{

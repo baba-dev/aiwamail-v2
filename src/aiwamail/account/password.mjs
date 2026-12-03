@@ -28,7 +28,8 @@ export function passwordCoordinator(db,now=Date.now){
    // Remove primary sessions and linked grants for this address across workspaces.
    stmt("DELETE FROM aw_sessions WHERE account_id IN (SELECT id FROM aw_accounts WHERE primary_email=?) AND "+claimed,g.email,g.email,claim),
    stmt("DELETE FROM aw_grants WHERE email=? AND "+claimed,g.email,g.email,claim),
-   stmt("DELETE FROM aw_password_recovery WHERE account_id=? AND "+claimed,g.accountId,g.email,claim)
+   stmt("DELETE FROM aw_password_recovery WHERE account_id=? AND "+claimed,g.accountId,g.email,claim),
+   stmt("UPDATE aw_account_requests SET state='cancelled' WHERE account_id=? AND kind='recovery' AND state='pending' AND "+claimed,g.accountId,g.email,claim)
   ]);
   if(Number(results[0]?.meta?.changes)!==1)bad("password_change_locked",409);
   return claim;

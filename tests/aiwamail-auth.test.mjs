@@ -14,7 +14,7 @@ function localDB(t){
   const sqlite=new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys=ON;"+schema);
   t.after(()=>sqlite.close());
-  const db={prepare(sql){return bind([]);function bind(params){return {bind(...values){return bind(values)},async first(){return sqlite.prepare(sql).get(...params)??null},async all(){return {results:sqlite.prepare(sql).all(...params)}},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...params).changes)}}}}}},async batch(statements){sqlite.exec("BEGIN");try{const out=[];for(const st of statements)out.push(await st.run());sqlite.exec("COMMIT");return out;}catch(e){sqlite.exec("ROLLBACK");throw e;}}};
+  const db={prepare(sql){return bind([]);function bind(params){return {bind(...values){return bind(values)},async first(){return sqlite.prepare(sql).get(...params)??null},async all(){return {results:sqlite.prepare(sql).all(...params)}},runSync(){return {meta:{changes:Number(sqlite.prepare(sql).run(...params).changes)}}},async run(){return this.runSync()}}}},async batch(statements){sqlite.exec("BEGIN");try{const out=statements.map(st=>st.runSync());sqlite.exec("COMMIT");return out;}catch(e){sqlite.exec("ROLLBACK");throw e;}}};
   return {db,sqlite};
 }
 const alice={email:"alice@example.com",password:"alice-synthetic-secret"};
@@ -154,4 +154,103 @@ test("HTTP boundary rejects other origins, bearer tokens, legacy routes and over
   assert.equal((await handler(req({Origin:base},{bad:"data"}.toString()),env)).status,400);
   assert.equal((await handler(new Request(base+"/api/v2/auth/session"),env)).status,401);
   assert.equal((await handler(req({Origin:base}),{...env,AUTH_RATE_LIMIT:null})).status,503);
+});
+
+test("concurrent linked-mailbox requests create only one grant",async t=>{
+  const {auth,sqlite}=setup(t);
+  const a=await auth.login(alice,"ip1");
+  const results=await Promise.allSettled([auth.link(a.token,alt,"ip1"),auth.link(a.token,alt,"ip1")]);
+  assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_grants WHERE email=?").get(alt.email).n,1);
+  assert.equal((await auth.info(a.token)).mailboxes.length,2);
+});
+test("revocation during a remote link cannot resurrect credentials",async t=>{
+  const {db,sqlite}=localDB(t);
+  let begin,finish;
+  const started=new Promise(r=>begin=r),blocked=new Promise(r=>finish=r);
+  const auth=authService({db,keys,verify:async input=>{
+    if(input.email===alt.email){begin();await blocked;}
+    return "verified";
+  }});
+  const a=await auth.login(alice,"ip1");
+  const link=auth.link(a.token,alt,"ip1");
+  await started;
+  await auth.logout(a.token);
+  finish();
+  await denied(link,"mailbox_not_linked");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_grants").get().n,0);
+});
+test("parallel MFA enrollment and replay attempts have a single winner",async t=>{
+  const {auth,sqlite,advance,now}=setup(t);
+  const a=await auth.login(alice,"ip1"),b=await auth.login(alice,"ip1");
+  const x=await auth.startMfa(a.token,{password:alice.password},"ip1"),y=await auth.startMfa(b.token,{password:alice.password},"ip1");
+  const step=Math.floor(now()/30_000);
+  const results=await Promise.allSettled([
+    auth.confirmMfa(a.token,{password:alice.password,otp:await totpAt(x.secret,step)},"ip1"),
+    auth.confirmMfa(b.token,{password:alice.password,otp:await totpAt(y.secret,step)},"ip1")
+  ]);
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_recovery").get().n,8);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_sessions").get().n,0);
+  const secret=results[0].status==="fulfilled"?x.secret:y.secret;
+  advance(15*60*1000+1);
+  const otp=await totpAt(secret,Math.floor(now()/30_000));
+  const attempts=await Promise.allSettled([auth.login({...alice,otp},"ip1"),auth.login({...alice,otp},"ip1")]);
+  assert.equal(attempts.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_sessions").get().n,1);
+});
+test("session and mailbox caps are enforced without displacing existing grants",async t=>{
+  const {db}=localDB(t);
+  let clock=1_800_000_000_000;
+  const auth=authService({db,keys,now:()=>clock,verify:async()=>"verified"});
+  const all=[];
+  for(let i=0;i<8;i++)all.push(await auth.login(alice,"ip1"));
+  clock+=15*60*1000+1;
+  await denied(auth.login(alice,"ip1"),"session_not_created");
+  assert.equal((await auth.sessions(all[0].token)).length,8);
+  for(let i=0;i<9;i++)await auth.link(all[0].token,{email:"mail"+i+"@example.net",password:"synthetic"},"ip1");
+  await denied(auth.link(all[0].token,{email:"overflow@example.net",password:"synthetic"},"ip1"),"mailbox_not_linked");
+  assert.equal((await auth.info(all[0].token)).mailboxes.length,10);
+});
+test("HTTP login, cookie isolation and logout exercise the A1 IMAP parser with native streams",async t=>{
+  const {db,sqlite}=localDB(t);
+  const enc=new TextEncoder(),dec=new TextDecoder();
+  let opens=0,closes=0,commands=0;
+  function connect(address,options){
+    assert.deepEqual(address,{hostname:"box.example.com",port:993});
+    assert.deepEqual(options,{secureTransport:"on",allowHalfOpen:false});
+    opens++;
+    let controller;
+    const readable=new ReadableStream({start(c){controller=c;c.enqueue(enc.encode("* OK rea"));c.enqueue(enc.encode("dy\r\n"));}});
+    const writable=new WritableStream({write(bytes){
+      commands++;
+      const line=dec.decode(bytes);
+      const ok=line==='A1 LOGIN "alice@example.com" "alice-synthetic-secret"\r\n';
+      controller.enqueue(enc.encode(ok?"A1 OK auth":"A1 NO private server"));
+      controller.enqueue(enc.encode(ok?"enticated\r\n":" diagnostic\r\n"));
+    }});
+    return {readable,writable,opened:Promise.resolve(),closed:Promise.resolve(),async close(){closes++;controller.close();}};
+  }
+  const handler=makeHandler(connect);
+  const env={DB:db,AIWAMAIL_AUTH_LOCAL:"yes",MIAB_AUTH_HOST:"box.example.com",AIWAMAIL_AUTH_KEY:root,AUTH_RATE_LIMIT:{limit:async()=>({success:true})}};
+  const base="http://127.0.0.1:8790",prefix=base+"/api/v2/auth";
+  const post=(path,data,cookie)=>handler(new Request(prefix+path,{method:"POST",headers:{"Content-Type":"application/json",Origin:base,...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(data)}),env);
+  const get=cookie=>handler(new Request(prefix+"/session",{headers:{Cookie:cookie}}),env);
+  const bad=await post("/login",{...alice,password:"wrong"});
+  assert.equal(bad.status,401);assert.equal((await bad.json()).error,"invalid_credentials");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_accounts").get().n,0);
+  const response=await post("/login",alice);
+  assert.equal(response.status,200);assert.equal(response.headers.get("Cache-Control"),"no-store");
+  const header=response.headers.get("Set-Cookie");
+  assert.match(header,/^__Host-aiwamail-v2=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=\d+$/);
+  const cookie=header.split(";")[0],token=cookie.split("=")[1];
+  const body=await response.json();
+  assert.ok(!JSON.stringify(body).includes(token));assert.ok(!JSON.stringify(body).includes(alice.password));
+  assert.equal((await get(cookie)).status,200);
+  assert.equal((await get(cookie+"; "+cookie)).status,401);
+  assert.equal((await post("/login",alice,cookie)).status,409);
+  const logout=await post("/logout",{},cookie);
+  assert.equal(logout.status,200);assert.match(logout.headers.get("Set-Cookie"),/Max-Age=0$/);
+  assert.equal((await get(cookie)).status,401);
+  assert.equal(opens,2);assert.equal(closes,2);assert.equal(commands,2);
 });

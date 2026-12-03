@@ -14,18 +14,11 @@ A past decision is any choice already made in this repository: behaviour, defaul
 
    Never guess a reference: if no PR or commit is found, leave it out and say none was found.
 
-## Database schema changes: update every dialect
+## AiwaMail database and deployment policy
 
-Mailflare runs on SQLite/D1, PostgreSQL and MySQL from one schema file. Any change to `src/db/schema/index.ts` (table, column, index, default) **must ship a migration for all three dialects in the same change**:
+Owner-approved D1-only target (docs/aiwamail/decisions.md, D15). Cloudflare D1 is the only supported AiwaMail application database; local development uses emulated D1. Do not configure DATABASE_URL, Hyperdrive or other external database drivers on Workers. Preserve the historical upstream migration files and legacy compatibility tests during the transition. Until their removal is completed and verified in a dedicated PR, schema changes must still keep all existing dialect fixtures and migration bundles consistent; do not silently disable tests. Never edit applied migrations. Update backup/restore manifests for every persistent schema change.
 
-1. `npm run db:generate` → `drizzle/migrations/` (SQLite/D1)
-2. `npm run db:generate:pg` → `drizzle/migrations-pg/` (PostgreSQL)
-3. `npm run db:generate:mysql` → `drizzle/migrations-mysql/` (MySQL/MariaDB)
-4. `npm run db:bundle` to refresh `src/lib/migrations/bundle*.json` (commit them).
-5. Touching `messages`, `folders`, `mailboxes` or `mailbox_aliases` behaviour that SQLite does with triggers (JMAP change log, `trashed_at`, search index): add the equivalent trigger SQL to a new hand-written PostgreSQL and MySQL migration too.
-6. Run `node --test tests/*.test.mjs` (`tests/database-dialects.test.mjs` fails if the dialects diverge or a bundle is stale) and, if a database is available, `npm run db:smoke -- <DATABASE_URL>`.
-
-Raw SQL must also work on all three dialects; see "The database is D1 unless `DATABASE_URL` says otherwise" in CLAUDE.md and `docs/databases.md`. Never edit an already-applied migration; add a new one.
+A0 is local/synthetic-only. No remote bindings, production deploy, remote migration, upstream tree replacement, DNS or MIAB changes. No paid service activation. Review docs/aiwamail/engineering-foundation.md. Upstream changes arrive via reviewed PRs, not dashboard updates. Preserve AGPL and do not bypass license entitlements.
 
 ## Database backup and restore
 

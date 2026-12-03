@@ -1,6 +1,8 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "mailflare",
+	"name": "aiwamail-v2-local",
+	"workers_dev": false,
+	"preview_urls": false,
 	"main": "./worker.ts",
 	"compatibility_date": "2026-05-20",
 	"keep_vars": true,
@@ -18,7 +20,7 @@
 	"services": [
 		{
 			"binding": "WORKER_SELF_REFERENCE",
-			"service": "mailflare",
+			"service": "aiwamail-v2-local",
 		},
 	],
 	"durable_objects": {
@@ -73,41 +75,41 @@
 	"send_email": [
 		{
 			"name": "EMAIL",
-			"remote": true,
+			"remote": false,
 		},
 	],
-	"ai": { "binding": "AI", "remote": true },
+	"ai": { "binding": "AI", "remote": false },
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "mailflare",
+			"database_name": "aiwamail-v2-local",
 			"migrations_dir": "drizzle/migrations",
 		},
 	],
 	"r2_buckets": [
 		{
 			"binding": "BUCKET",
-			"bucket_name": "mailflare-raw",
+			"bucket_name": "aiwamail-v2-local-raw",
 		},
 	],
 	"queues": {
 		"producers": [
 			{
 				"binding": "INBOUND_QUEUE",
-				"queue": "mailflare-inbound",
+				"queue": "aiwamail-v2-local-inbound",
 			},
 			{
 				"binding": "OUTBOUND_QUEUE",
-				"queue": "mailflare-outbound",
+				"queue": "aiwamail-v2-local-outbound",
 			},
 			{
 				"binding": "AGENT_QUEUE",
-				"queue": "mailflare-agent",
+				"queue": "aiwamail-v2-local-agent",
 			},
 		],
 		"consumers": [
 			{
-				"queue": "mailflare-inbound",
+				"queue": "aiwamail-v2-local-inbound",
 				"max_batch_size": 5,
 				// New mail should reach the inbox at once; do not wait up to 5 s for a batch to fill.
 				"max_batch_timeout": 1,
@@ -115,14 +117,14 @@
 				"max_retries": 12,
 			},
 			{
-				"queue": "mailflare-outbound",
+				"queue": "aiwamail-v2-local-outbound",
 				"max_batch_size": 5,
 				// Sends wait out the undo window already; do not also wait for a batch to fill.
 				"max_batch_timeout": 1,
 				"max_retries": 3,
 			},
 			{
-				"queue": "mailflare-agent",
+				"queue": "aiwamail-v2-local-agent",
 				"max_batch_size": 1,
 				"max_retries": 3,
 			},

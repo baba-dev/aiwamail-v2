@@ -129,3 +129,20 @@ test('maximum subrequests, not p99, must fit the free-tier headroom',()=>{
  assert.ok(assessCapacity({...sample,subrequestsMax:undefined},budget).failures.includes('missing:subrequestsMax'));
  assert.ok(assessCapacity({...sample,subrequestsMax:1},budget).failures.includes('invalid_subrequest_sample'));
 });
+test('expired saved v2 drafts compact safely; old keys never append again',async()=>{
+ const {draftOperations}=await import('../src/aiwamail/mail/drafts.mjs');
+ const sqlite=database();let clock=100000;
+ const db={prepare(sql){return {bind(...p){return {async first(){return sqlite.prepare(sql).get(...p)??null},async run(){return {meta:{changes:sqlite.prepare(sql).run(...p).changes}}}}}}}};
+ try{
+  const store=draftOperations(db,await makeKeys(key),()=>clock),g={accountId:'a',sessionId:'s',grantId:'g',email:'a@example.com'},input={subject:'Test',text:'Hello'};
+  const v2=ch=>'v2:'+String(clock).padStart(13,'0')+':'+ch.repeat(32);
+  const old=v2('a'),unknown=v2('b');let appends=0;
+  const append=async()=>{appends++;return {folder:'Drafts'}};
+  await store.save(g,old,input,append);
+  await store.save(g,unknown,input,async()=>{throw Error('lost acknowledgement')});
+  clock+=2*86400000+1;await store.save(g,v2('c'),input,append);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_draft_operations WHERE idem=?").get(old).n,0);
+  await assert.rejects(store.save(g,old,input,append),e=>e.code==='operation_key_expired');
+  assert.equal((await store.save(g,unknown,input,append)).state,'unknown');assert.equal(appends,2);
+ }finally{sqlite.close();}
+});

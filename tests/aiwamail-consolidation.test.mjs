@@ -50,7 +50,7 @@ function fixture(t){
  const db={prepare(sql){return {bind(...args){return {runSync(){return sqlite.prepare(sql).run(...args)}}}}},async batch(stmts){sqlite.exec("BEGIN");try{const result=stmts.map(s=>s.runSync());sqlite.exec("COMMIT");return result;}catch(e){sqlite.exec("ROLLBACK");throw e;}}};
  return {db,sqlite};
 }
-test("all seven migrations apply together; maintenance preserves uncertainty and durable history",async t=>{
+test("all Workspace migrations apply together; maintenance preserves uncertainty and durable history",async t=>{
  const {db,sqlite}=fixture(t),now=200000000;
  sqlite.exec("INSERT INTO aw_accounts(id,primary_email,created_at) VALUES('a','alice@example.com',0); INSERT INTO aw_sessions VALUES('s','a','hash',0,0,10); INSERT INTO aw_grants VALUES('g','s','alice@example.com','encrypted',1,0); INSERT INTO aw_mail_cache VALUES('g','f','encrypted',10);");
  for(const [id,state,sent] of [["pre","submitting","none"],["data","data_pending","none"],["sent","accepted","appending"],["queued","queued","none"]])sqlite.prepare("INSERT INTO aw_delivery(id,account_id,mailbox,idem,fingerprint,message_id,envelope,state,sent_state,claim,lease_until,sent_claim,sent_lease_until,not_before,created_at,updated_at) VALUES(?,'a',?,?,?,?,'encrypted',?,?, 'claim',1,'sentclaim',1,0,0,0)").run(id,alice,id,id,id,state,sent);

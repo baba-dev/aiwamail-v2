@@ -4,7 +4,7 @@ import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
 import {chromium} from "@playwright/test";
 const root=new URL("../src/aiwamail/auth/public/",import.meta.url);
-const types={html:"text/html; charset=utf-8",mjs:"text/javascript; charset=utf-8",js:"text/javascript; charset=utf-8",css:"text/css; charset=utf-8",svg:"image/svg+xml",png:"image/png",webmanifest:"application/manifest+json"};
+const types={html:"text/html; charset=utf-8",mjs:"text/javascript; charset=utf-8",js:"text/javascript; charset=utf-8",css:"text/css; charset=utf-8",svg:"image/svg+xml",png:"image/png",webp:"image/webp",webmanifest:"application/manifest+json"};
 const assets=new Set(["index.html","workspace.css","workspace.mjs","client.mjs","safe-html.mjs","arabic.mjs","icon.svg","aiwa-icon.png","aiwa-logo.webp","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","sw.js","offline.html"]);
 const server=createServer(async(req,res)=>{
   const name=new URL(req.url,"http://localhost").pathname.slice(1)||"index.html";
@@ -59,7 +59,7 @@ try{
   await page.getByLabel("Message",{exact:true}).fill("Test body");
   await page.getByRole("dialog").getByRole("button",{name:"Send",exact:true}).click();
   await page.getByText("Delivery uncertain.",{exact:false}).waitFor();
-  assert.equal(sends,1);assert.equal(queued.length,1);assert.match(queued[0].idempotencyKey,/^[a-f0-9]{32}$/);
+  assert.equal(sends,1);assert.equal(queued.length,1);assert.match(queued[0].idempotencyKey,/^v2:\d{13}:[a-f0-9]{32}$/);
   await page.getByRole("dialog").getByRole("button",{name:"Outbox",exact:true}).click();
   await page.getByText("<test@example.com>",{exact:true}).waitFor();
   assert.equal(await page.getByRole("dialog").getByRole("button",{name:"Send",exact:true}).count(),0);

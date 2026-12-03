@@ -164,3 +164,21 @@ test("one rejected recipient after an accepted RCPT aborts all delivery before D
   assert.equal(f.commands.filter(x=>x.startsWith("RCPT")).length,2);
   assert.ok(!f.commands.includes("DATA\r\n"));assert.ok(f.closed);
 });
+
+test("expired v2 delivery keys cannot replay after terminal compaction; legacy and unknown stay",async t=>{
+ const {ledger,sqlite,tick,now}=await fixture(t);
+ const v2=ch=>"v2:"+String(now()).padStart(13,"0")+":"+ch.repeat(32);
+ const old=v2("b"),uncertain=v2("c"),legacy="d".repeat(32);
+ const first=await ledger.enqueue(grant,old,normalized,0);await ledger.cancel(grant,first.id);
+ const second=await ledger.enqueue(grant,uncertain,normalized,0);
+ const claim=await ledger.claimSend(grant,second.id);await ledger.armSend(grant,second.id,claim.claim);
+ await ledger.finishSend(grant,second.id,claim.claim,{state:"unknown",code:"lost"});
+ const third=await ledger.enqueue(grant,legacy,normalized,0);await ledger.cancel(grant,third.id);
+ tick(2*86400000+1);
+ await ledger.enqueue(grant,v2("e"),normalized,0);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_delivery WHERE idem=?").get(old).n,0);
+ await rejected(ledger.enqueue(grant,old,normalized,0),"operation_key_expired");
+ assert.equal((await ledger.enqueue(grant,uncertain,normalized,0)).state,"unknown");
+ assert.equal((await ledger.enqueue(grant,legacy,normalized,0)).id,third.id);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM aw_delivery").get().n,3);
+});

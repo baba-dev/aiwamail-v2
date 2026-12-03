@@ -18,6 +18,7 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 	globalThis[key] = key === "window" ? dom.window : dom.window[key];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+dom.window.HTMLElement.prototype.scrollTo=function(options){this.scrollTop=options.top??0;};
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.ResizeObserver = class {
@@ -99,6 +100,7 @@ export function usePageLoading() {}
 	["@/components/sidebar-mobile-utils", `
 export function useIsMobile() { return false; }
 export function useIsDesktop() { return globalThis.__testIsDesktop !== false; }
+export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 export function useHasHover() { return true; }
 `],
 	["@/components/messages/use-conversation-view", `

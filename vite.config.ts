@@ -18,7 +18,7 @@ export default defineConfig({
 		cloudflare({
 			// Browser tests can use disposable storage without resetting the local demo database.
 			persistState: process.env.MAILFLARE_TEST_STATE_PATH ? { path: process.env.MAILFLARE_TEST_STATE_PATH } : true,
-			remoteBindings: process.env.CLOUDFLARE_REMOTE_BINDINGS === "true",
+			remoteBindings: false,
 			viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
 		}),
 	]),

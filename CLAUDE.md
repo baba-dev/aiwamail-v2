@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **IMPORTANT: never override a past decision without the user's explicit approval.** If a change would alter, reverse or remove something already decided, stop before editing, tell the user (referencing the PR or commit that made the decision, if found), and wait. An approved override submitted as a PR starts its description with `**Override past decision**: ...`, including that reference. Read the full rule in "Never override a past decision without approval" in AGENTS.md before making changes.
 
-> **Schema or migration change? Update all three dialects (SQLite, PostgreSQL, MySQL).** See "Database schema changes" in AGENTS.md and "Schema and migrations" below.
+> **AiwaMail supports D1 only.** See AGENTS.md and docs/aiwamail/engineering-foundation.md for the transitional migration/test policy. Historical upstream instructions below are not permission to deploy or configure non-D1 databases. A0 is local-only; deployment and remote migrations are blocked.
 
 ## Commands
 

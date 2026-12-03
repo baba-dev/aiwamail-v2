@@ -3,16 +3,16 @@
   "version": "0.5.7",
   "private": true,
   "scripts": {
-    "dev": "npm run db:bundle && vp dev --port 3000",
+    "dev": "node scripts/aiwamail-local-preflight.mjs && npm run db:bundle && vp dev --host 127.0.0.1 --port 3000",
     "build": "npm run db:bundle && vp build",
     "build:next": "npm run db:bundle && MAILFLARE_RUNTIME=node next build",
     "start": "vp preview --port 3000",
     "lint": "vp lint .",
-    "deploy": "npm run build && npm run deploy:worker",
-    "deploy:worker": "wrangler deploy",
-    "deploy:local": "npm run deploy",
-    "upload": "npm run build && wrangler versions upload",
-    "preview": "npm run build && vp preview --port 3000",
+    "deploy": "node scripts/aiwamail-release-block.mjs",
+    "deploy:worker": "node scripts/aiwamail-release-block.mjs",
+    "deploy:local": "node scripts/aiwamail-release-block.mjs",
+    "upload": "node scripts/aiwamail-release-block.mjs",
+    "preview": "node scripts/aiwamail-local-preflight.mjs && npm run build && vp preview --host 127.0.0.1 --port 3000",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv ./cloudflare-env.d.ts",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
     "db:bundle": "node scripts/generate-migration-bundle.mjs && node scripts/generate-docs-bundle.mjs",
@@ -21,46 +21,19 @@
     "db:generate:mysql": "MAILFLARE_DB_DIALECT=mysql drizzle-kit generate --config=drizzle.config.mysql.ts",
     "db:smoke": "node scripts/run-ts.mjs scripts/db-smoke.ts",
     "auth:recovery-link": "node scripts/run-ts.mjs scripts/passkey-recovery-link.ts",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "migrate": "wrangler d1 migrations apply DB",
+    "db:migrate:local": "node scripts/aiwamail-local-preflight.mjs && wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "node scripts/aiwamail-release-block.mjs",
+    "migrate": "node scripts/aiwamail-release-block.mjs",
     "db:seed": "curl -X POST http://localhost:3000/api/seed",
-    "build:node": "npm run db:bundle && MAILFLARE_RUNTIME=node next build && node scripts/build-server.mjs",
-    "build:vercel": "npm run db:bundle && node scripts/build-vercel.mjs",
-    "start:node": "MAILFLARE_RUNTIME=node NODE_ENV=production node dist/server.mjs",
-    "dev:node": "npm run db:bundle && node scripts/build-server.mjs && MAILFLARE_RUNTIME=node node dist/server.mjs",
-    "test:e2e": "playwright test"
+    "build:node": "node scripts/aiwamail-release-block.mjs",
+    "build:vercel": "node scripts/aiwamail-release-block.mjs",
+    "start:node": "node scripts/aiwamail-release-block.mjs",
+    "dev:node": "node scripts/aiwamail-release-block.mjs",
+    "test:e2e": "playwright test",
+    "check:foundation": "node --test tests/aiwamail-foundation.test.mjs"
   },
   "cloudflare": {
-    "bindings": {
-      "CF_TOKEN": {
-        "description": "Runtime Cloudflare API token used by Mailflare onboarding to call the Zones, DNS, and Email Routing APIs. Cloudflare's deploy/build token is not passed to the app, so create this separately at https://dash.cloudflare.com/profile/api-tokens with `Zone Read`, `DNS Edit`, `Email Routing Edit`, and `Email Routing Rules Write` permissions for the zones you will connect. Add `Email Sending Edit` to enable outbound mail. Paste only the token secret value, without `Bearer`."
-      },
-      "TURNSTILE_SECRET_KEY": {
-        "description": "Cloudflare Turnstile secret key used to verify login and first-run registration challenges. Pair with NEXT_PUBLIC_TURNSTILE_SITE_KEY at build time."
-      },
-      "NEXT_PUBLIC_TURNSTILE_SITE_KEY": {
-        "description": "Cloudflare Turnstile public site key used by the login and first-run registration widgets."
-      },
-      "CF_EMAIL_WORKER_NAME": {
-        "description": "Worker name used when creating Cloudflare Email Routing rules. Set this to the deployed Worker name; if you rename the Worker, update this value too."
-      },
-      "GITHUB_UPDATE_TOKEN": {
-        "description": "Fine-grained GitHub token for the installation repository with Actions: write permission. Used by the admin update endpoint to dispatch deploy-update.yml."
-      },
-      "GITHUB_UPDATE_REF": {
-        "description": "Optional branch used to dispatch updates. Leave blank to use the repository default branch."
-      },
-      "GITHUB_UPDATE_REPO": {
-        "description": "Your github repository that connect to cloudflare worker"
-      },
-      "CF_EMAIL": {
-        "description": "Legacy Global API Key auth only. Use this with `CF_API_KEY` instead of `CF_TOKEN`."
-      },
-      "CF_API_KEY": {
-        "description": "Legacy Global API Key auth only. Prefer `CF_TOKEN` for new deployments."
-      }
-    }
+    "bindings": {}
   },
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {

@@ -20,6 +20,8 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // JSDOM has no layout observer; the hook only needs its lifecycle contract.
 globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+// JSDOM does not implement viewport scrolling; keep the side effect inert in this UI fixture.
+dom.window.HTMLElement.prototype.scrollTo = function () {};
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.localStorage = dom.window.localStorage;

@@ -18,6 +18,10 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 	globalThis[key] = key === "window" ? dom.window : dom.window[key];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// JSDOM reports zero layout width. Model an actual desktop viewport so the
+// route-retention test exercises the visible two-column reader rather than
+// inadvertently switching to single-column (hidden list) mode.
+Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return globalThis.__testIsDesktop === false ? 390 : 1200; } });
 dom.window.HTMLElement.prototype.scrollTo=function(options){this.scrollTop=options.top??0;};
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
@@ -321,30 +325,24 @@ test("the focused-message bulk bar stays in the split view", async (t) => {
 });
 
 test("the folder list stays mounted while reading and after returning to the folder", async (t) => {
-	console.error("NAV_RETURN_PHASE:render-start");
 	const { container, cleanup } = await renderInbox();
-	console.error("NAV_RETURN_PHASE:render-complete");
 	t.after(cleanup);
 
 	const list = container.querySelector('[role="list"]');
 	assert.ok(list, "the folder list is rendered by the layout");
 	assert.equal(list.closest('[aria-hidden="true"]'), null, "the list is exposed while no message is open");
 
-	console.error("NAV_RETURN_PHASE:open-start");
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox/m1");
 	});
-	console.error("NAV_RETURN_PHASE:open-complete");
 
 	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail is shown");
 	assert.ok(list.closest('[aria-hidden="true"]') === null, "the split list stays interactive");
 
-	console.error("NAV_RETURN_PHASE:return-start");
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox");
 	});
-	console.error("NAV_RETURN_PHASE:return-complete");
 
 	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder does not remount the list");
 	assert.equal(container.querySelector('[data-testid="message-detail"]'), null, "the message detail is closed");

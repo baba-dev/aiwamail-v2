@@ -34,7 +34,7 @@ export function features(env){
  const davWrite=dav&&(yes(env,"AIWAMAIL_DAV_WRITE_PILOT")||yes(env,"AIWAMAIL_DAV_WRITE_TEST"));
  const booking=dav&&(yes(env,"AIWAMAIL_BOOKING_PILOT")||yes(env,"AIWAMAIL_BOOKING_TEST"));
  const accountRequests=yes(env,"AIWAMAIL_ACCOUNT_TEST")&&email(env.AIWAMAIL_ACCOUNT_TEST_EMAIL);
- return Object.freeze({core:true,deliveryWrite:(yes(env,"MIAB_DELIVERY_TEST_SEND")&&email(env.MIAB_DELIVERY_TEST_EMAIL))||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&typeof env.AIWAMAIL_DELIVERY_RECIPIENTS==="string"),aiSettings:true,ai:yes(env,"AIWAMAIL_AI_PILOT")||yes(env,"AIWAMAIL_AI_TEST")&&email(env.AIWAMAIL_AI_TEST_EMAIL),accountRequests,recoveryRequest:true,password:accountRequests&&yes(env,"MIAB_PASSWORD_CHANGE_ENABLED"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite,drive:false,teams:false,mcp:false,jmap:false,admin:false,signup:false});
+ return Object.freeze({core:true,deliveryWrite:(yes(env,"MIAB_DELIVERY_TEST_SEND")&&email(env.MIAB_DELIVERY_TEST_EMAIL))||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&typeof env.AIWAMAIL_DELIVERY_RECIPIENTS==="string")||(env.AIWAMAIL_DELIVERY_MODE==="production"&&env.AIWAMAIL_RUNTIME==="production"&&yes(env,"AIWAMAIL_PRODUCTION_APPROVED")),aiSettings:true,ai:yes(env,"AIWAMAIL_AI_PILOT")||yes(env,"AIWAMAIL_AI_TEST")&&email(env.AIWAMAIL_AI_TEST_EMAIL),accountRequests,recoveryRequest:true,password:accountRequests&&yes(env,"MIAB_PASSWORD_CHANGE_ENABLED"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite,drive:false,teams:false,mcp:false,jmap:false,admin:false,signup:false});
 }
 export function matchRoute(method,url,env){
  // Reject query parameters on the JSON API to avoid unreviewed inputs and secret leakage.
@@ -44,7 +44,7 @@ export function matchRoute(method,url,env){
 }
 // Only the exact existing staging and planned production hostnames can be admitted.
 // A new hostname requires a reviewed code change, not just a config string.
-const LOCAL="http://127.0.0.1:8790",STAGE="https://staging-mails.aiwamediagroup.com",PROD="https://mails.aiwamediagroup.com";
+const LOCAL="http://127.0.0.1:8790",STAGE="https://staging-mails.aiwamediagroup.com",PROD="https://mail.aiwamediagroup.com";
 export function localOrigin(url,env){
  if(url.origin===LOCAL)return env.AIWAMAIL_AUTH_LOCAL==="yes"&&!env.AIWAMAIL_RUNTIME;
  if(env.AIWAMAIL_AUTH_LOCAL)return false;
@@ -74,11 +74,22 @@ export function sessionFeatures(env,session){
  const dav=flags.dav&&(yes(env,"AIWAMAIL_DAV_PILOT")?allowed:has("AIWAMAIL_DAV_TEST_EMAIL"));
  const davWrite=dav&&flags.davWrite&&(yes(env,"AIWAMAIL_DAV_WRITE_PILOT")?allowed:has("AIWAMAIL_DAV_TEST_EMAIL"));
  const booking=dav&&flags.booking&&(yes(env,"AIWAMAIL_BOOKING_PILOT")?allowedPrimary:primary("AIWAMAIL_DAV_TEST_EMAIL"));
- return {...flags,deliveryWrite:flags.deliveryWrite&&(has("MIAB_DELIVERY_TEST_EMAIL")||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&allowed)),ai,accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite};
+ return {...flags,deliveryWrite:flags.deliveryWrite&&(has("MIAB_DELIVERY_TEST_EMAIL")||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&allowed)||(env.AIWAMAIL_DELIVERY_MODE==="production"&&env.AIWAMAIL_RUNTIME==="production"&&yes(env,"AIWAMAIL_PRODUCTION_APPROVED")&&allowed)),ai,accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite};
 }
 
 export function pilotMailbox(env,email){
- if(typeof env.AIWAMAIL_PILOT_MAILBOXES!=="string"||typeof email!=="string")return false;
+ if(typeof email!=="string"||!/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(email))return false;
+ // Production admission requires exact operator-maintained domains; no wildcard
+ // or client-provided hostname. The MIAB password is still verified remotely.
+ if(env.AIWAMAIL_RUNTIME==="production"){
+  if(env.AIWAMAIL_PRODUCTION_APPROVED!=="yes"||env.AIWAMAIL_APPROVED_ORIGIN!=="https://mail.aiwamediagroup.com")return false;
+  const raw=env.AIWAMAIL_ALLOWED_MAILBOX_DOMAINS;
+  if(typeof raw!=="string"||raw.length>1024)return false;
+  const domains=raw.split(",").map(d=>d.trim().toLowerCase()).filter(Boolean);
+  if(!domains.length||domains.length>15||new Set(domains).size!==domains.length||!domains.every(d=>/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(d)))return false;
+  return domains.includes(email.toLowerCase().split("@")[1]);
+ }
+ if(typeof env.AIWAMAIL_PILOT_MAILBOXES!=="string")return false;
  const allowed=env.AIWAMAIL_PILOT_MAILBOXES.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);
  return allowed.length<=100&&new Set(allowed).size===allowed.length&&new Set(allowed.map(x=>x.split("@")[1])).size<=15&&allowed.every(v=>/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(v))&&allowed.includes(email.toLowerCase());
 }

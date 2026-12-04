@@ -708,7 +708,7 @@ test("the compact list exposes actions only beside an open desktop reader", asyn
 	assert.ok(rowActions(open.container, "m2"), "every eligible row can be acted on from the list");
 	assert.match(
 		rowActions(open.container, "m2").parentElement.className,
-		/focus-within:bg-neutral-50/,
+		/focus-within:\\[--row-bg:var\\(--color-neutral-50\\)\\]/,
 		"keyboard focus uses the same row surface as the rail",
 	);
 

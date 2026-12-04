@@ -12,7 +12,6 @@
     "AIWAMAIL_APPROVED_ORIGIN": "https://staging-mails.aiwamediagroup.com",
     "MIAB_AUTH_HOST": "aiwamail.com",
     "AIWAMAIL_MIAB_DOMAIN_ROUTES": "{}",
-    "AIWAMAIL_RELEASE_SHA": "d3a77d298fed259d83215fcc9185acb387e79257",
     "AIWAMAIL_DAV_PILOT": "no",
     "AIWAMAIL_DAV_WRITE_PILOT": "no",
     "AIWAMAIL_BOOKING_PILOT": "no",

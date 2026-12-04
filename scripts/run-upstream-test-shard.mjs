@@ -1,5 +1,5 @@
 // Deterministic exhaustive partition of upstream tests/*.test.mjs.
-// Stateful JSDOM navigation tests use isolated processes to avoid leaking
+// Stateful JSDOM UI tests use isolated processes to avoid leaking
 // global React/DOM/route state from one test to another.
 import {readFileSync,readdirSync} from "node:fs";
 import {resolve} from "node:path";
@@ -15,7 +15,8 @@ if(!all.length)throw Error("No native tests found");
 const selected=all.filter((_,i)=>i%count===index).map(name=>resolve("tests",name));
 if(!selected.length)throw Error("Empty upstream shard");
 console.log(JSON.stringify({shard:index+1,shards:count,selectedFiles:selected.length,allFiles:all.length}));
-const isolated=selected.filter(path=>path.endsWith("/message-selection-navigation.test.mjs"));
+const isolatedNames=new Set(["message-selection-navigation.test.mjs","message-split-hover-actions.test.mjs"]);
+const isolated=selected.filter(path=>[...isolatedNames].some(name=>path.endsWith("/"+name)));
 const ordinary=selected.filter(path=>!isolated.includes(path));
 let failed=false;
 function run(args,{timeout=18*60000,capture=false}={}){

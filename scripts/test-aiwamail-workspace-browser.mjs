@@ -5,7 +5,7 @@ import {readFile} from "node:fs/promises";
 import {chromium} from "@playwright/test";
 const root=new URL("../src/aiwamail/auth/public/",import.meta.url);
 const types={html:"text/html; charset=utf-8",mjs:"text/javascript; charset=utf-8",js:"text/javascript; charset=utf-8",css:"text/css; charset=utf-8",svg:"image/svg+xml",png:"image/png",webp:"image/webp",webmanifest:"application/manifest+json"};
-const assets=new Set(["index.html","workspace.css","workspace.mjs","client.mjs","safe-html.mjs","arabic.mjs","icon.svg","aiwa-icon.png","aiwa-logo.webp","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","sw.js","offline.html"]);
+const assets=new Set(["index.html","workspace.css","workspace.mjs","client.mjs","ux.mjs","ux-logic.mjs","safe-html.mjs","arabic.mjs","icon.svg","aiwa-icon.png","aiwa-logo.webp","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","sw.js","offline.html"]);
 const server=createServer(async(req,res)=>{
   const name=new URL(req.url,"http://localhost").pathname.slice(1)||"index.html";
   if(!assets.has(name)){res.writeHead(404);res.end();return;}

@@ -38,6 +38,7 @@
     "workspace:bundle": "node scripts/run-aiwamail-workspace.mjs bundle",
     "workspace:browser": "node scripts/test-aiwamail-workspace-browser.mjs",
     "workspace:maintain": "node scripts/run-aiwamail-workspace.mjs maintain",
+    "workspace:ux": "node scripts/test-aiwamail-workspace-ux.mjs",
     "workspace:runtime": "node scripts/test-aiwamail-runtime.mjs",
     "workspace:syntax": "node scripts/check-aiwamail-syntax.mjs"
   },

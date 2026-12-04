@@ -1,5 +1,6 @@
 import {bad,ref} from "../mail/contract.mjs";
 import {parseMessage} from "../mail/mime.mjs";
+import {pilotMailbox} from "../auth/policy.mjs";
 import {complete,reservation,validKey,MODEL} from "./provider.mjs";
 const instructions={
  rewrite:"Rewrite the supplied draft clearly and professionally. Preserve facts and intent. Return only the revised draft.",
@@ -25,7 +26,9 @@ export function messagesFor(task,text,question,language,sources){
 export function intelligenceService({auth,store,backend,parser,env,fetcher=fetch}){
  return {async dispatch(path,token,body,ip){
   const c=await auth.intelligenceContext(token);
-  if(path==="/ai/settings")return {...await store.settings(c),enabled:env.AIWAMAIL_AI_TEST==="yes",centralConfigured:env.GROQ_FREE_CONFIRMED==="yes"&&validKey(env.GROQ_API_KEY),model:MODEL};
+  const approvedPilot=env.AIWAMAIL_AI_PILOT==="yes"&&pilotMailbox(env,c.primaryEmail);
+  const authorizedTest=env.AIWAMAIL_AI_TEST==="yes"&&typeof env.AIWAMAIL_AI_TEST_EMAIL==="string"&&c.primaryEmail===env.AIWAMAIL_AI_TEST_EMAIL.toLowerCase();
+  if(path==="/ai/settings")return {...await store.settings(c),enabled:approvedPilot||authorizedTest,centralConfigured:env.GROQ_FREE_CONFIRMED==="yes"&&validKey(env.GROQ_API_KEY),model:MODEL};
   if(path==="/ai/preferences"){
    const old=await store.read(c);
    if(body.provider==="personal"&&(old.provider!=="personal"||body.key!==undefined)&&body.acceptPersonalCharges!==true)bad("ai_personal_charges_confirmation",400);
@@ -33,7 +36,7 @@ export function intelligenceService({auth,store,backend,parser,env,fetcher=fetch
    return store.update(c,body,old.revision);
   }
   if(path!=="/ai/run")bad("not_found",404);
-  if(env.AIWAMAIL_AI_TEST!=="yes"||!env.AIWAMAIL_AI_TEST_EMAIL||c.primaryEmail!==env.AIWAMAIL_AI_TEST_EMAIL.toLowerCase())bad("ai_test_not_authorized",403);
+  if(!approvedPilot&&!authorizedTest)bad("ai_test_not_authorized",403);
   if(body.confirm!==true)bad("ai_consent_required",403);
   const s=await store.read(c);
   if(!s.consent||body.task==="auto"&&!s.auto_analysis)bad("ai_consent_required",403);

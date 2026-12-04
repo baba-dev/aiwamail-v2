@@ -49,6 +49,7 @@ test("staging Worker config binds only the existing domain and D1",()=>{
  assert.equal(cfg.vars.AIWAMAIL_RUNTIME,"staging");
  assert.equal(cfg.vars.AIWAMAIL_APPROVED_ORIGIN,stage);
  assert.equal(cfg.vars.MIAB_AUTH_HOST,"aiwamail.com");
+ assert.equal(cfg.vars.AIWAMAIL_RELEASE_SHA,undefined,"release hash is injected only by verified deploy, not pinned to an older main");
  assert.equal(cfg.d1_databases.length,1);assert.equal(cfg.d1_databases[0].binding,"DB");
  assert.equal(cfg.d1_databases[0].database_name,"aiwamail-workspace");
  assert.equal(cfg.d1_databases[0].remote,true);

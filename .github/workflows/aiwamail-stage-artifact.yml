@@ -29,6 +29,8 @@ jobs:
           find .wrangler/aiwamail-staging -maxdepth 3 -type f -printf '%p (%s bytes)\n'
           mkdir -p release
           cp -R .wrangler/aiwamail-staging release/worker
+          npx esbuild src/aiwamail/auth/worker.mjs --bundle --platform=browser --format=esm --target=es2022 --external:cloudflare:sockets --outfile=release/worker.mjs
+          node --check release/worker.mjs
           cp -R src/aiwamail/auth/public release/public
           git rev-parse HEAD > release/sha.txt
           sha256sum release/sha.txt > release/sha256sum.txt

@@ -11,6 +11,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {chromium} from "@playwright/test";
 import {networkInterfaces} from "node:os";
 import {makeKeys,seal,digest,randomToken} from "../src/aiwamail/auth/crypto.mjs";
+import {bindMailboxCredential} from "../src/aiwamail/auth/miab.mjs";
 import {ROUTES,features} from "../src/aiwamail/auth/policy.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url)),config="src/aiwamail/auth/wrangler.jsonc";
 const base="http://127.0.0.1:8790",cli=resolve(root,"node_modules/wrangler/bin/wrangler.js");
@@ -35,7 +36,7 @@ try{
  const persist=resolve(temp,"state"),rootKey=randomToken(),keys=await makeKeys(rootKey),now=Date.now();
  const accounts=await Promise.all(["alice","bob"].map(async name=>{
   const account=randomToken(16),session=randomToken(16),grant=randomToken(16),token=randomToken(),email=name+"@example.com",password="synthetic-not-a-real-mailbox";
-  return {account,session,grant,token,email,password,credential:await seal(keys,["mail",account,session,grant,email],password),hash:await digest(token)};
+  return {account,session,grant,token,email,password,credential:await seal(keys,["mail",account,session,grant,email],bindMailboxCredential("box.example.com",password)),hash:await digest(token)};
  }));
  const [alice,bob]=accounts,q=s=>"'"+String(s).replace(/'/g,"''")+"'";
  const sql=accounts.map(a=>[

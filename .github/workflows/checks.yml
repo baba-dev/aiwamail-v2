@@ -36,10 +36,11 @@ jobs:
       - run: npm run workspace:runtime
       - run: npm run workspace:browser
       - run: python3 -m py_compile adapters/miab-account/password_adapter.py
-  legacy:
-    name: Upstream regression compatibility
+
+  legacy-static:
+    name: Upstream lint and types
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,5 +53,55 @@ jobs:
       - run: npm run db:bundle
       - run: npm run lint
       - run: npx tsc --noEmit
-      - run: node --test tests/*.test.mjs
+
+  legacy-tests:
+    name: Upstream native tests (shard ${{ matrix.shard }} / 6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:bundle
+      - run: node scripts/run-upstream-test-shard.mjs ${{ matrix.shard }} 6
+
+  legacy-build:
+    name: Upstream production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:bundle
       - run: npm run build
+
+  legacy:
+    name: Upstream regression compatibility
+    needs: [legacy-static, legacy-tests, legacy-build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all upstream checks to pass
+        env:
+          STATIC_RESULT: ${{ needs.legacy-static.result }}
+          TESTS_RESULT: ${{ needs.legacy-tests.result }}
+          BUILD_RESULT: ${{ needs.legacy-build.result }}
+        run: |
+          test "$STATIC_RESULT" = success
+          test "$TESTS_RESULT" = success
+          test "$BUILD_RESULT" = success

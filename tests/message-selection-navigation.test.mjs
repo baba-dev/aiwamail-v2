@@ -210,16 +210,21 @@ globalThis.__testMailboxState = {
 	mailboxes: [],
 };
 
+// Model the referential stability of the real message query. Returning fresh
+// arrays/callbacks on every render makes LoadedPage repeatedly publish its page
+// state, creating a test-only render loop when the reader route changes back.
+const pageCache = new Map();
 globalThis.__testMessageList = (filters) => {
 	const offset = filters?.offset ?? 0;
-	const messages = allMessages.slice(offset, offset + 25);
-	return {
-		messages,
+	const key = `${offset}:${filters?.limit ?? 25}`;
+	if (!pageCache.has(key)) pageCache.set(key, {
+		messages: allMessages.slice(offset, offset + 25),
 		isLoading: false,
 		total: allMessages.length,
 		limit: 25,
 		updateMessages() {},
-	};
+	});
+	return pageCache.get(key);
 };
 
 async function renderInbox({ desktop = true, twoColumnReading = true } = {}) {

@@ -1,0 +1,17 @@
+# Workspace interface helpers
+
+Browser-only additions to the AiwaMail workspace. No new routes, bindings, migrations or background jobs.
+
+| Feature | Behaviour |
+| --- | --- |
+| Draft guard | A changed composer asks before it is discarded; closing the tab warns. |
+| Undo send | 7 s countdown before `mail/delivery/queue`. Undo, Close, Escape or closing the tab sends nothing. |
+| Undo trash | Replaces the earlier confirm popup: the row hides and `mail/trash` runs after 5 s unless undone. Closing the tab inside that window moves nothing. |
+| Shortcuts | `c j k r f s # / ?` |
+| Attachment warning | English and Arabic wording, quoted text and signature ignored. |
+| Recipient suggestions | Addresses seen in loaded messages, memory only, cleared on sign-out. |
+| Signature | Inserted on compose; one `mail/account/overview` call per mailbox per session (cached in memory). |
+| Verification code | Found in the plain text or subject next to a keyword. |
+| Instant filter | Loaded rows only: All, Unread, Starred and text, with Arabic folding. |
+
+Checks: `node --test tests/aiwamail-ux.test.mjs` and `npm run workspace:ux` (synthetic API, no mail server).

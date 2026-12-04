@@ -1,6 +1,8 @@
 import {arabic} from "./arabic.mjs";
 import {mailFrame} from "./safe-html.mjs";
 import {api,ApiError,messageRef,messageKey,mergeMessages,newKey,newOperationKey,addresses,deliveryActions,bytesLabel} from "./client.mjs";
+import {filterRows,mentionsAttachment,findCode,parseContacts,insertSignature as withSignature,deferred} from "./ux-logic.mjs";
+import {undoBar,askInline,recipientSuggest,countdown} from "./ux.mjs";
 const app=document.querySelector("#app"),modal=document.querySelector("#modal"),announce=document.querySelector("#announce");
 const dictionary={"Sign in":"تسجيل الدخول","Email address":"البريد الإلكتروني","Password":"كلمة المرور","Your mail, in focus.":"بريدك، في مكان واحد.","Compose":"رسالة جديدة","Mail":"البريد","Folders":"المجلدات","Account":"الحساب","Outbox":"البريد الصادر","All inboxes":"كل صناديق الوارد","Search":"بحث","Refresh":"تحديث","Inbox":"الوارد","Load more":"تحميل المزيد","Back":"رجوع","Close":"إغلاق","Reply":"رد","Reply all":"رد للجميع","Forward":"إعادة توجيه","Star":"تمييز","Unstar":"إلغاء التمييز","Mark read":"تحديد كمقروء","Mark unread":"تحديد كغير مقروء","Trash":"المهملات","Move":"نقل","Copy":"نسخ","Download":"تنزيل","Sign out":"تسجيل الخروج","Link mailbox":"ربط صندوق بريد","Theme":"المظهر","Language":"اللغة","Send":"إرسال","Save draft":"حفظ مسودة","Subject":"الموضوع","Message":"الرسالة","From":"من","To":"إلى","Cancel":"إلغاء","Check status":"تحقق من الحالة","Install app":"تثبيت التطبيق","No messages in this window":"لا توجد رسائل في هذه المجموعة","Choose a message":"اختر رسالة","New folder":"مجلد جديد","Rename folder":"إعادة تسمية المجلد","Sessions":"الجلسات","Security":"الأمان"};
 const pref=(key,fallback)=>{try{return localStorage.getItem(key)||fallback;}catch{return fallback;}};
@@ -23,10 +25,15 @@ const errorText=e=>e instanceof ApiError?(friendly[e.code]??"Operation failed: "
 const cursors=new Map();
 let session=null,epoch=0,seq=0,readerSeq=0,selection="all",folderId="INBOX",folderList=[],rows=[],failures=[],term="",opened=null,detail=null,view="list",loading=false,readerLoading=false,listError="",readerError="",pollDelay=180000,lastSync=0,logoutUnconfirmed=pref("aw-signout-pending","no")==="yes",installEvent=null;
 let selectedKey=null;
+const UNDO_MS=5000,SEND_HOLD_MS=7000;
+const trashQueue=deferred(),hidden=new Set(),signatures=new Map(),contacts=new Map(),undoBars=new Set();
+let listFilter="all",filterText="",modalGuard=null,sendHold=null;
+function remember(values){for(const c of parseContacts(values,session?.mailboxes.map(m=>m.email)??[]))if(contacts.size<500&&(!contacts.get(c.address)?.name))contacts.set(c.address,c);}
+function dropPending(){trashQueue.clear();hidden.clear();for(const bar of undoBars)bar.remove();undoBars.clear();sendHold?.cancel();sendHold=null;modalGuard=null;}
 const hasFeature=name=>session?.features?.[name]===true;
 const autoSeen=new Set();let aiSettings=null,autoResult=null,autoBusy=false;
-function wipe(){aiSettings=null;autoSeen.clear();autoResult=null;autoBusy=false;delete modal.dataset.busy;epoch++;seq++;readerSeq++;session=null;rows=[];cursors.clear();failures=[];folderList=[];selection="all";folderId="INBOX";term="";opened=null;detail=null;selectedKey=null;loading=false;readerLoading=false;listError="";readerError="";view="list";if(modal.open)modal.close();modal.replaceChildren();announce.hidden=true;announce.textContent="";}
-async function request(path,body,options){const ticket=epoch;try{const data=await api(path,body,options);if(ticket!==epoch)throw Error("stale");return data;}catch(e){if(ticket===epoch&&session&&e instanceof ApiError){
+function wipe(){dropPending();signatures.clear();contacts.clear();listFilter="all";filterText="";aiSettings=null;autoSeen.clear();autoResult=null;autoBusy=false;delete modal.dataset.busy;epoch++;seq++;readerSeq++;session=null;rows=[];cursors.clear();failures=[];folderList=[];selection="all";folderId="INBOX";term="";opened=null;detail=null;selectedKey=null;loading=false;readerLoading=false;listError="";readerError="";view="list";if(modal.open)modal.close();modal.replaceChildren();announce.hidden=true;announce.textContent="";}
+async function request(path,body,options){const ticket=epoch;try{const data=await api(path,body,options);if(ticket!==epoch)throw Error("stale");if(path==="mail/account/profile")signatures.clear();return data;}catch(e){if(ticket===epoch&&session&&e instanceof ApiError){
   if(e.code==="unauthenticated"){wipe();renderLogin(errorText(e));}
   else if(e.code==="mailbox_reauth_required"&&e.status===401){
     try{const next=await api("auth/session");if(ticket===epoch){syncSession(next);render();notify(tr("A mailbox needs to be reconnected."));}}
@@ -57,6 +64,7 @@ function sourceLink(){const a=el("a","muted",tr("Source code · AGPL-3.0"));a.hr
 function render(){
   if(!session)return renderLogin();
   const oldScroll=document.querySelector("#messages")?.scrollTop??0;
+  const typing=document.activeElement?.id==="aw-filter"?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   const shell=el("div","shell");shell.id="main";shell.tabIndex=-1;shell.dataset.view=view;
   const search=field("Search","input",{type:"search",value:term,placeholder:tr("Search"),"aria-label":tr("Search")});
   const searchBtn=el("button","",icon("search"),tr("Search"));searchBtn.type="submit";
@@ -75,20 +83,39 @@ function render(){
   side.append(...[el("h3","",tr("Workspace")),hasFeature("ai")?button("Intelligence",()=>intelligenceDialog(),{cls:"navitem",glyph:"star"}):null,button("Mailbox account centre",accountCentreDialog,{cls:"navitem",glyph:"user"}),button("Link mailbox",linkDialog,{cls:"navitem",glyph:"plus"}),button("Outbox",outboxDialog,{cls:"navitem",glyph:"send"}),hasFeature("dav")?button("Calendar",()=>groupwareDialog("calendar"),{cls:"navitem",glyph:"calendar"}):null,hasFeature("dav")?button("Contacts",()=>groupwareDialog("contacts"),{cls:"navitem",glyph:"user"}):null,hasFeature("booking")?button("Bookings",bookingHostDialog,{cls:"navitem",glyph:"calendar"}):null].filter(Boolean));
   const title=term?"Search results":selection==="all"?tr("All inboxes"):folderList.find(x=>x.id===folderId)?.name??folderId;
   const listhead=el("div","listhead",el("div","eyebrow",tr("WORKSPACE / MAIL")),el("div","spread",el("h1","",title),button("Compose",()=>composeDialog(),{cls:"mobile-only primary",glyph:"pen"})),el("div","spread",el("span","muted",rows.length+" loaded · "+(loading?"Refreshing…":lastSync?new Date(lastSync).toLocaleTimeString():"Not synced")),term?button("Clear",()=>{term="";load(true);}):null));
+  listhead.append(filterBar());
   const list=el("section","listpane",listhead);list.setAttribute("aria-label","Messages");
   const body=el("div","listbody");body.id="messages";body.setAttribute("aria-busy",String(loading));
   if(listError)body.append(el("div","empty",el("p","error",listError),button("Refresh",()=>load(true))));
   if(failures.length)body.append(el("div","banner","Some mailbox windows failed. Refresh to retry: "+failures.join(", ")));
-  for(const m of rows){
-    const h=m.headers??{},sender=h.from??"(Unknown sender)",subject=h.subject??"(No subject)",initial=sender.replace(/[^a-zA-Z0-9]/g,"").slice(0,2).toUpperCase()||"•";
-    const item=el("button","mailrow "+(!m.seen?"unseen ":"")+(messageKey(m)===selectedKey?"selected":""),el("span","avatar",initial),el("span","mailmeta",el("span","spread",el("span","sender",sender),el("span","date",new Date(m.receivedAt).toLocaleDateString(lang))),el("span","subject",m.starred?"★ "+subject:subject),el("span","mailbox-tag",mailbox(m.grantId)?.email??"Mailbox")));
-    item.type="button";item.setAttribute("aria-pressed",String(messageKey(m)===selectedKey));item.addEventListener("click",()=>openMessage(m));body.append(item);
-  }
-  if(!rows.length&&!listError)body.append(el("div","empty",icon("inbox",32),loading?"Loading messages…":tr("No messages in this window"),!loading&&[...cursors.values()].some(Boolean)?"Older messages may be available.":null));
+  paintRows(body);
   list.append(body,el("div","foot",button("Load more",()=>load(false),{disabled:loading||![...cursors.values()].some(Boolean)}),el("small","",tr("Ordering is within loaded mailbox windows."))));
   const reader=el("main","reader");reader.append(readerContent());
   const nav=el("nav","mobile-nav",button("Mail",()=>setView("list"),{cls:view==="list"?"active":"",glyph:"inbox"}),button("Folders",()=>setView("folders"),{cls:view==="folders"?"active":"",glyph:"folder"}),button("Compose",()=>composeDialog(),{glyph:"pen"}),button("Outbox",outboxDialog,{glyph:"send"}),button("Account",accountDialog,{glyph:"user"}));nav.setAttribute("aria-label","Mobile navigation");
-  shell.append(rail,top,side,list,reader,nav);app.replaceChildren(shell);body.scrollTop=oldScroll;app.setAttribute("aria-busy","false");
+  shell.append(rail,top,side,list,reader,nav);app.replaceChildren(shell);body.scrollTop=oldScroll;if(typing){const input=shell.querySelector("#aw-filter");input.focus();input.setSelectionRange(...typing);}app.setAttribute("aria-busy","false");
+}
+const visibleRows=()=>filterRows(rows.filter(m=>!hidden.has(messageKey(m))),listFilter,filterText);
+function paintRows(body){
+  body.querySelectorAll(".mailrow,.empty.rows-empty").forEach(n=>n.remove());
+  const shown=visibleRows();
+  for(const m of shown){
+    const h=m.headers??{},sender=h.from??"(Unknown sender)",subject=h.subject??"(No subject)",initial=sender.replace(/[^\p{L}\p{N}]/gu,"").slice(0,2).toUpperCase()||"•";
+    remember([h.from,h.to]);
+    const item=el("button","mailrow "+(!m.seen?"unseen ":"")+(messageKey(m)===selectedKey?"selected":""),el("span","avatar",initial),el("span","mailmeta",el("span","spread",el("span","sender",sender),el("span","date",new Date(m.receivedAt).toLocaleDateString(lang))),el("span","subject",m.starred?"★ "+subject:subject),el("span","mailbox-tag",mailbox(m.grantId)?.email??"Mailbox")));
+    item.type="button";item.setAttribute("aria-pressed",String(messageKey(m)===selectedKey));item.addEventListener("click",()=>openMessage(m));body.append(item);
+  }
+  if(!shown.length&&!listError){const filtered=rows.length&&(listFilter!=="all"||filterText);body.append(el("div","empty rows-empty",icon("inbox",32),loading?"Loading messages…":tr(filtered?"Nothing loaded matches this filter":"No messages in this window"),!loading&&[...cursors.values()].some(Boolean)?tr("Older messages may be available."):null));}
+}
+function filterBar(){
+  const input=field("Filter loaded messages","input",{type:"search",id:"aw-filter",value:filterText,placeholder:tr("Filter loaded messages"),"aria-label":tr("Filter loaded messages"),dir:"auto"}).node;
+  const repaint=()=>{const body=document.querySelector("#messages");if(body)paintRows(body);};
+  input.addEventListener("input",()=>{filterText=input.value;repaint();});
+  const chips=el("div","chips");chips.setAttribute("role","group");chips.setAttribute("aria-label",tr("Show"));
+  for(const [value,label] of [["all","All"],["unread","Unread"],["starred","Starred"]]){
+    const chip=button(label,()=>{listFilter=value;for(const other of chips.children)other.setAttribute("aria-pressed",String(other===chip));repaint();},{cls:"chip"});
+    chip.setAttribute("aria-pressed",String(listFilter===value));chips.append(chip);
+  }
+  return el("div","filterbar",el("div","filterfield",icon("search",15),input),chips);
 }
 function setView(next){view=next;render();}
 async function loadFolders(){const id=selection,ticket=epoch;if(id==="all")return;try{const result=await request("mail/folders",{grantId:id});if(ticket===epoch&&selection===id){folderList=result;render();}}catch(e){if(ticket===epoch)notify(errorText(e));}}
@@ -128,6 +155,8 @@ function readerContent(){
   const m=opened,d=detail;
   const tools=el("div","toolbar",back,hasFeature("ai")?button("Intelligence",()=>intelligenceDialog(m),{glyph:"star"}):null,button("Reply",()=>reply("reply"),{glyph:"back"}),button("Reply all",()=>reply("reply-all")),button("Forward",()=>reply("forward")),button(m.seen?"Mark unread":"Mark read",()=>flag("seen",!m.seen)),button(m.starred?"Unstar":"Star",()=>flag("starred",!m.starred),{glyph:"star"}),button("Move",()=>moveDialog("move")),button("Copy",()=>moveDialog("copy")),button("Trash",()=>trash(),{glyph:"trash",cls:"danger"}),button("Download",()=>download(m),{glyph:"download"}));
   const letter=el("article","letter",tools,el("h1","",d.subject??"(No subject)"),el("div","inline",el("span","avatar",icon("user")),el("div","",el("h3","",d.from?.name??d.from?.address??"Unknown sender"),el("small","",d.from?.address??""))),el("p","muted","To: "+(d.to??[]).map(x=>x.address??"").join(", ")),el("div","body",d.text??(d.htmlAvailable?"HTML-only message. Download original EML to view using a trusted mail client.":"No plain-text content.")));
+  const code=findCode(d.subject,d.text);
+  if(code){const copy=button(tr("Copy")+" "+code,async()=>{try{await navigator.clipboard.writeText(code);copy.lastChild.textContent=tr("Copied");}catch{notify(tr("Copying was blocked. Select the code and copy it."));}},{cls:"primary"});const value=el("strong","code-value",code);value.dir="ltr";letter.querySelector(".body").before(el("div","code-chip",el("div","",el("small","",tr("Verification code")),value),copy));}
   if(autoResult?.key===messageKey(m))letter.append(el("section","ai-panel",el("h3","",tr("AiwaMail Intelligence · automatic analysis")),el("div","body",autoResult.text),el("small","muted",tr("AI-generated suggestion. Verify before acting."))));
   if(folderList.some(f=>f.id===m.folder&&f.flags?.includes("\\DRAFTS")))letter.append(button("Resume draft",async()=>{try{composeDialog(await request("mail/compose/context",{...messageRef(m),mode:"draft"}));}catch(e){notify(errorText(e));}}));
   if(d.html){
@@ -138,21 +167,37 @@ function readerContent(){
   for(const a of d.attachments??[])letter.append(el("div","attachment",icon("file",26),el("div","attachment-name",el("h3","",a.name),el("small","",bytesLabel(a.size))),button("Download",()=>download(m,a.index,a.name),{glyph:"download"})));
   return letter;
 }
-async function openMessage(m){opened=m;detail=null;autoResult=null;selectedKey=messageKey(m);view="reader";readerLoading=true;readerError="";const run=++readerSeq,ticket=epoch;render();try{const result=await request("mail/message",messageRef(m));if(ticket===epoch&&run===readerSeq){detail=result;maybeAnalyze(m,run,ticket);}}catch(e){if(ticket===epoch&&run===readerSeq)readerError=errorText(e);}finally{if(ticket===epoch&&run===readerSeq){readerLoading=false;render();}}}
+async function openMessage(m){opened=m;detail=null;autoResult=null;selectedKey=messageKey(m);view="reader";readerLoading=true;readerError="";const run=++readerSeq,ticket=epoch;render();try{const result=await request("mail/message",messageRef(m));if(ticket===epoch&&run===readerSeq){detail=result;remember([result.from,...(result.to??[]),...(result.cc??[])]);maybeAnalyze(m,run,ticket);}}catch(e){if(ticket===epoch&&run===readerSeq)readerError=errorText(e);}finally{if(ticket===epoch&&run===readerSeq){readerLoading=false;render();}}}
 async function download(m,index,name="message.eml"){const ticket=epoch;try{const blob=await request(index===undefined?"mail/download":"mail/message",{...messageRef(m),...(index===undefined?{}:{attachmentIndex:index})},{blob:true});if(ticket!==epoch)return;const url=URL.createObjectURL(blob),a=el("a","");a.href=url;a.download=Array.from(name.replace(/[\x00-\x1f\x7f/\\:\u202a-\u202e\u2066-\u2069]/g,"_")).slice(0,180).join("").trim()||"download.bin";if(a.download==="."||a.download==="..")a.download="download.bin";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){if(ticket===epoch)notify(errorText(e));}}
 let mutationBusy=false;
 async function flag(name,value){if(mutationBusy||!opened)return;const m=opened,ticket=epoch;mutationBusy=true;try{await request("mail/flag",{...messageRef(m),flag:name,value});if(ticket!==epoch)return;rows=rows.map(x=>messageKey(x)===messageKey(m)?{...x,[name]:value}:x);if(opened&&messageKey(opened)===messageKey(m))opened={...opened,[name]:value};render();}catch(e){if(ticket===epoch)notify(errorText(e));}finally{mutationBusy=false;}}
-async function trash(){if(!opened||mutationBusy||!confirm("Move this message to Trash?"))return;await moveMessage(opened,"trash");}
+function trash(){
+  if(!opened||mutationBusy)return;
+  const m=opened,key=messageKey(m),ticket=epoch;if(hidden.has(key))return;
+  const shown=visibleRows(),at=shown.findIndex(x=>messageKey(x)===key);
+  hidden.add(key);opened=null;detail=null;selectedKey=at<0?null:messageKey(shown[at+1]??shown[at-1]??m);view="list";render();
+  const shownBar={node:null},done=()=>{shownBar.node.remove();undoBars.delete(shownBar.node);};
+  const item=trashQueue.add(async()=>{done();try{await request("mail/trash",messageRef(m));if(ticket!==epoch)return;rows=rows.filter(x=>messageKey(x)!==key);}catch(e){if(ticket===epoch)notify(errorText(e));}finally{if(ticket===epoch){hidden.delete(key);render();}}},UNDO_MS);
+  shownBar.node=undoBar(tr("Moving to Trash"),tr("Undo"),UNDO_MS,()=>{item.cancel();done();hidden.delete(key);if(!opened&&visibleRows().some(x=>messageKey(x)===key))openMessage(m);else render();});undoBars.add(shownBar.node);
+}
 async function moveMessage(m,op,destination){if(mutationBusy)return;const ticket=epoch;mutationBusy=true;try{await request("mail/"+op,{...messageRef(m),...(destination?{destination}:{})});if(ticket!==epoch)return;if(op!=="copy"){rows=rows.filter(x=>messageKey(x)!==messageKey(m));if(opened&&messageKey(opened)===messageKey(m)){opened=null;detail=null;selectedKey=null;view="list";}}render();notify(tr("Mailbox updated."));}catch(e){if(ticket===epoch)notify(errorText(e));}finally{mutationBusy=false;}}
-function showDialog(title,content){if(modal.open)modal.close();const h=el("h2","dialog-title",tr(title));h.id="dialog-title";modal.replaceChildren(el("div","dialog-inner",el("div","spread",h,button("Close",()=>{if(modal.dataset.busy!=="yes")modal.close();else notify(tr("Wait for the current operation result."));},{cls:"dialog-close",glyph:"close"})),content));modal.showModal();}
-modal.addEventListener("close",()=>{if(!modal.open){modal.replaceChildren();delete modal.dataset.busy;}});
-modal.addEventListener("cancel",e=>{if(modal.dataset.busy==="yes")e.preventDefault();});
+// A dialog with unsaved work sets modalGuard; every user-initiated way out goes through leaveDialog.
+function leaveDialog(next){if(modal.dataset.busy==="yes"){if(sendHold)sendHold.undo();else notify(tr("Wait for the current operation result."));return;}if(modalGuard)modalGuard(next);else next();}
+function showDialog(title,content){
+  const open=()=>{modalGuard=null;if(modal.open)modal.close();modal.className="";const h=el("h2","dialog-title",tr(title));h.id="dialog-title";modal.replaceChildren(el("div","dialog-inner",el("div","spread",h,button("Close",()=>leaveDialog(()=>modal.close()),{cls:"dialog-close",glyph:"close"})),content));modal.showModal();};
+  if(modal.open&&modalGuard&&modal.dataset.busy!=="yes")modalGuard(open);else open();
+}
+modal.addEventListener("close",()=>{if(!modal.open){modal.replaceChildren();modalGuard=null;delete modal.dataset.busy;}});
+modal.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();leaveDialog(()=>modal.close());}});
+modal.addEventListener("cancel",e=>{if(modalGuard||modal.dataset.busy==="yes"){e.preventDefault();leaveDialog(()=>modal.close());}});
 async function moveDialog(op){if(!opened)return;const m=opened;try{const list=await request("mail/folders",{grantId:m.grantId});const s=field("Destination","select");for(const f of list.filter(x=>x.selectable&&x.id!==m.folder)){const o=el("option","",f.name);o.value=f.id;s.node.append(o);}showDialog(op==="copy"?"Copy":"Move",el("div","stack",s.wrap,button(op==="copy"?"Copy":"Move",()=>{const destination=s.node.value;modal.close();moveMessage(m,op,destination);},{cls:"primary",disabled:!s.node.options.length})));}catch(e){if(session)notify(errorText(e));}}
 function simpleForm(fields,action,fn){const error=el("p","error");error.setAttribute("role","alert");const submit=el("button","primary",tr(action));submit.type="submit";const form=el("form","",fields.map(f=>f.wrap),error,submit);form.addEventListener("submit",async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;try{await fn();}catch(e){error.textContent=errorText(e);}finally{submit.disabled=false;for(const f of fields)if(f.node.type==="password")f.node.value="";}});return form;}
 function folderDialog(rename){const id=selection,f=folderId,n=field("Folder name","input",{required:true,maxlength:128});showDialog(rename?"Rename folder":"New folder",simpleForm([n],rename?"Rename folder":"New folder",async()=>{await request("mail/folder/"+(rename?"rename":"create"),{grantId:id,name:n.node.value,...(rename?{folder:f}:{})});modal.close();choose(id,"INBOX");}));}
 async function reply(mode){if(!opened)return;const m=opened;try{const context=await request("mail/compose/context",{...messageRef(m),mode});composeDialog(context);}catch(e){if(session)notify(errorText(e));}}
+let composeDirty=()=>false;
 function composeDialog(context){
   if(!session)return;
+  if(modal.open&&modalGuard){modalGuard(()=>composeDialog(context));return;}
   const from=field("From","select");const chosen=context?.source.grantId??selectedMailbox()?.id;
   for(const m of session.mailboxes){const o=el("option","",m.email);o.value=m.id;o.selected=m.id===chosen;from.node.append(o);}if(context)from.node.disabled=true;
   const to=field("To","input",{value:context?.to.map(a=>a.address).filter(Boolean).join(", ")??"",placeholder:"name@example.com",dir:"ltr"});
@@ -173,10 +218,31 @@ function composeDialog(context){
     const attachments=[];for(const f of files){const bytes=new Uint8Array(await f.arrayBuffer());let s="";for(const b of bytes)s+=String.fromCharCode(b);attachments.push({name:f.name.replace(/[\x00-\x1f\x7f/\\]/g,"_").slice(0,100)||"attachment.bin",base64:btoa(s)});}
     return {grantId:from.node.value,to:addresses(to.node.value),cc:addresses(cc.node.value),bcc:addresses(bcc.node.value),subject:subject.node.value,text:text.node.value,attachments,...(context?.mode==="draft"?{resumeDraft:context.source}:context&&context.mode!=="forward"?{replyTo:context.source}:{}),...(selected.length?{forwardAttachments:{source:context.source,indexes:selected.map(x=>x.index)}}:{})};
   }
+  const quoted=context&&context.mode!=="draft"&&context.quotedText?text.node.value:"";
+  const snapshot=()=>JSON.stringify([to.node.value,cc.node.value,bcc.node.value,subject.node.value,text.node.value,file.node.files?.length??0,forwards.map(x=>x.node.checked)]);
+  let baseline=snapshot(),sending=false;
+  const dirty=()=>!frozen&&snapshot()!==baseline;
+  const ask=el("div","ask-slot");
+  const hold=async()=>{
+    // Nothing leaves the browser until the countdown ends; undoing or closing the tab sends nothing.
+    const ticket=epoch,draft={...await payload(),idempotencyKey,notBefore:0};
+    if(ticket!==epoch||!send.isConnected)return false;
+    const locked=fields.map(f=>[f.node,f.node.disabled]);for(const [node] of locked)node.disabled=true;
+    modal.dataset.busy="yes";
+    const sent=await new Promise(resolve=>{sendHold=countdown(ask,tr("Sending in"),tr("Undo"),SEND_HOLD_MS,resolve);});
+    sendHold=null;
+    if(ticket!==epoch||!send.isConnected)return false;
+    if(!sent){for(const [node,was] of locked)node.disabled=was;delete modal.dataset.busy;status.textContent=tr("Sending undone. Your message was not sent.");return false;}
+    frozen=draft;return true;
+  };
   const send=button("Send",async()=>{
-    if(busy)return;busy=true;modal.dataset.busy="yes";send.disabled=true;save.disabled=true;error.textContent="";
+    if(busy||sending)return;
+    if(!frozen&&!file.node.files?.length&&!forwards.some(x=>x.node.checked)&&mentionsAttachment(subject.node.value,text.node.value)&&!await askInline(ask,tr("You mentioned an attachment, but no file is selected."),tr("Send anyway"),tr("Go back")))return;
+    if(busy||sending||!send.isConnected)return;
+    sending=true;busy=true;send.disabled=true;save.disabled=true;error.textContent="";
     try{
-      if(!frozen){frozen={...await payload(),idempotencyKey,notBefore:0};for(const f of fields)f.node.disabled=true;}
+      if(!frozen&&!await hold()){send.disabled=false;return;}
+      modal.dataset.busy="yes";
       operation=await request("mail/delivery/queue",frozen);
       if(operation.state==="queued")operation=await request("mail/delivery/send",{grantId:frozen.grantId,id:operation.id});
       status.textContent="Submission: "+operation.state+" · Sent copy: "+operation.sentState;
@@ -186,17 +252,36 @@ function composeDialog(context){
       if(operation.state==="unknown"||operation.state==="data_pending")status.textContent="Delivery uncertain. Do not resend. Check Outbox and existing webmail.";
       send.textContent="Check operation in Outbox";send.disabled=true;
     }catch(e){error.textContent=errorText(e);status.textContent=frozen?"Submission may exist. Retry only this same operation or inspect Outbox.":"Review the message before trying again.";send.disabled=false;if(frozen)send.textContent="Retry same operation";}
-    finally{busy=false;delete modal.dataset.busy;if(!frozen)save.disabled=false;}
+    finally{sending=false;busy=false;delete modal.dataset.busy;if(!frozen)save.disabled=false;}
   },{cls:"primary",glyph:"send"});
-  const save=button("Save draft",async()=>{if(busy||frozen)return;busy=true;modal.dataset.busy="yes";save.disabled=true;send.disabled=true;try{const p=await payload();if(p.attachments.length||p.forwardAttachments)throw new ApiError("draft_attachments_unsupported",409);delete p.attachments;const result=await request("mail/draft/create",{...p,idempotencyKey});status.textContent=result.state==="saved"?"New draft saved to MIAB.":"Draft save is uncertain. Check Drafts before creating another copy.";save.disabled=true;}catch(e){error.textContent=errorText(e);save.disabled=true;status.textContent="Check Drafts before creating another copy.";}finally{busy=false;delete modal.dataset.busy;send.disabled=false;}});
+  const save=button("Save draft",async()=>{if(busy||frozen)return;busy=true;modal.dataset.busy="yes";save.disabled=true;send.disabled=true;try{const p=await payload();if(p.attachments.length||p.forwardAttachments)throw new ApiError("draft_attachments_unsupported",409);delete p.attachments;const result=await request("mail/draft/create",{...p,idempotencyKey});if(result.state==="saved")baseline=snapshot();status.textContent=result.state==="saved"?"New draft saved to MIAB.":"Draft save is uncertain. Check Drafts before creating another copy.";save.disabled=true;}catch(e){error.textContent=errorText(e);save.disabled=true;status.textContent="Check Drafts before creating another copy.";}finally{busy=false;delete modal.dataset.busy;send.disabled=false;}});
   const aiAssist=button("AI writing assistant",()=>{if(!busy&&!frozen)composeIntelligence(text.node,subject.node,status);},{glyph:"star"});
-  const insertSignature=button("Insert saved signature",async()=>{if(busy||frozen)return;const id=from.node.value;try{const data=await request("mail/account/overview",{grantId:id});if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;const signature=data.profile.signature;if(!signature){notify(tr("No signature saved for this mailbox."));return;}const suffix="\n\n-- \n"+signature;if(!text.node.value.endsWith(suffix))text.node.value+=suffix;}catch(e){notify(errorText(e));}},{glyph:"pen"});
+  const insertSignature=button("Insert saved signature",async()=>{if(busy||frozen)return;const id=from.node.value;try{const data=await request("mail/account/overview",{grantId:id});if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;const signature=data.profile.signature;if(!signature){notify(tr("No signature saved for this mailbox."));return;}text.node.value=withSignature(text.node.value,signature,quoted);}catch(e){notify(errorText(e));}},{glyph:"pen"});
   const discardOriginal=context?.mode==="draft"?button("Discard original draft",async()=>{if(busy||!confirm("Move the original draft to Trash? Any saved revision is kept."))return;await moveMessage(context.source,"trash");}):null;
-  const closeNote=el("small","muted",tr("Unsubmitted content is kept only in this dialog. Closing discards it. If submission was attempted, check Outbox before creating a new send."));
-  showDialog("Compose",el("div","stack",[from,to,cc,bcc,subject,text,file].map(f=>f.wrap),forwarding,status,error,el("div","inline",hasFeature("deliveryWrite")?send:null,save,discardOriginal,hasFeature("ai")?aiAssist:null,insertSignature,button("Outbox",()=>{if(!busy)outboxDialog();})),closeNote));
+  const closeNote=el("small","muted",tr("Unsubmitted content is kept only in this dialog. Closing discards it after you confirm. If submission was attempted, check Outbox before creating a new send."));
+  showDialog("Compose",el("div","stack compose",[from,to,cc,bcc,subject,text,file].map(f=>f.wrap),forwarding,status,error,el("div","compose-footer",ask,el("div","inline compose-actions",hasFeature("deliveryWrite")?send:null,save,discardOriginal,hasFeature("ai")?aiAssist:null,insertSignature,button("Outbox",()=>{if(!busy)outboxDialog();}))),closeNote));
+  if(!send.isConnected&&!save.isConnected)return;
+  modal.className="composer";
+  modalGuard=next=>{if(!dirty()){next();return;}askInline(ask,tr("Discard this message? What you typed will be lost."),tr("Discard"),tr("Keep editing"),true).then(yes=>{if(yes){modalGuard=null;next();}});};
+  composeDirty=()=>send.isConnected&&(dirty()||sendHold!==null);
+  for(const f of [to,cc,bcc])recipientSuggest(f.node,()=>[...contacts.values()]);
+  let applied="";
+  const autoSign=async()=>{
+    const id=from.node.value;if(context?.mode==="draft")return;
+    try{
+      if(!signatures.has(id))signatures.set(id,(await request("mail/account/overview",{grantId:id})).profile?.signature??"");
+      if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;
+      const next=signatures.get(id),swap=value=>{const clean=applied?value.replace("\n\n-- \n"+applied,""):value;return withSignature(clean,next,quoted);};
+      const untouched=snapshot()===baseline,start=text.node.selectionStart,end=text.node.selectionEnd;
+      const base=JSON.parse(baseline);base[4]=swap(base[4]);
+      text.node.value=swap(text.node.value);text.node.setSelectionRange(start,end);applied=next;
+      baseline=untouched?snapshot():JSON.stringify(base);
+    }catch{/* The manual "Insert saved signature" button remains available. */}
+  };
+  from.node.addEventListener("change",autoSign);autoSign();
 }
 function linkDialog(){const email=field("Email address","input",{type:"email",required:true,autocomplete:"username"}),password=field("Password","input",{type:"password",required:true,autocomplete:"current-password"});showDialog("Link mailbox",simpleForm([email,password],"Link mailbox",async()=>{await request("auth/link",{email:email.node.value,password:password.node.value});syncSession(await request("auth/session"));modal.close();render();load(true);}));}
-async function accountDialog(){if(!session)return;const s=session;const contents=el("div","stack",el("div","notice","Signed in as "+s.primaryEmail+" · Workspace MFA "+(s.mfaEnabled?"enabled":"off")),preferences(),el("h3","",tr("Connected mailboxes")));for(const m of s.mailboxes)contents.append(el("div","status-row",el("div","spread",el("strong","",m.email),m.primary?el("span","pill",tr("Primary")):button("Unlink",async()=>{try{await request("auth/unlink",{id:m.id});syncSession(await request("auth/session"));render();accountDialog();}catch(e){if(session)notify(errorText(e));}}))));contents.append(button("Link mailbox",linkDialog,{glyph:"plus"}),button("Intelligence settings",intelligenceSettingsDialog,{glyph:"star"}),el("div","sectionline",el("h3","",tr("Security")),button(s.mfaEnabled?"Disable MFA":"Enable MFA",()=>mfaDialog(s.mfaEnabled),{glyph:"lock"}),button("Sessions",sessionsDialog),button("Mailbox account centre",accountCentreDialog,{glyph:"user"})),sourceLink(),button("Sign out",signOut,{cls:"danger"}));showDialog("Account",contents);}
+async function accountDialog(){if(!session)return;const s=session;const contents=el("div","stack",el("div","notice","Signed in as "+s.primaryEmail+" · Workspace MFA "+(s.mfaEnabled?"enabled":"off")),preferences(),button("Keyboard shortcuts",shortcutsDialog),el("h3","",tr("Connected mailboxes")));for(const m of s.mailboxes)contents.append(el("div","status-row",el("div","spread",el("strong","",m.email),m.primary?el("span","pill",tr("Primary")):button("Unlink",async()=>{try{await request("auth/unlink",{id:m.id});syncSession(await request("auth/session"));render();accountDialog();}catch(e){if(session)notify(errorText(e));}}))));contents.append(button("Link mailbox",linkDialog,{glyph:"plus"}),button("Intelligence settings",intelligenceSettingsDialog,{glyph:"star"}),el("div","sectionline",el("h3","",tr("Security")),button(s.mfaEnabled?"Disable MFA":"Enable MFA",()=>mfaDialog(s.mfaEnabled),{glyph:"lock"}),button("Sessions",sessionsDialog),button("Mailbox account centre",accountCentreDialog,{glyph:"user"})),sourceLink(),button("Sign out",signOut,{cls:"danger"}));showDialog("Account",contents);}
 async function sessionsDialog(){try{const {sessions}=await request("auth/sessions");const content=el("div","stack");for(const s of sessions)content.append(el("div","status-row",el("strong","",s.current?"This device":"Other session"),el("small","","Expires "+new Date(s.expiresAt).toLocaleString()),button("Revoke",async()=>{if(!confirm("Revoke this session?"))return;try{await request("auth/revoke",{id:s.id});if(s.current){wipe();renderLogin();}else sessionsDialog();}catch(e){if(session)notify(errorText(e));}},{cls:"danger"})));showDialog("Sessions",content);}catch(e){if(session)notify(errorText(e));}}
 function mfaDialog(enabled){const pw=field("Password","input",{type:"password",required:true,autocomplete:"current-password"});if(enabled){const otp=field("Authenticator code","input",{inputmode:"numeric",maxlength:6}),recovery=field("Or recovery code","input",{maxlength:32,autocomplete:"off"});showDialog("Disable MFA",simpleForm([pw,otp,recovery],"Disable MFA",async()=>{await request("auth/mfa/disable",{password:pw.node.value,otp:otp.node.value,recoveryCode:recovery.node.value});wipe();renderLogin("MFA disabled. Sign in again.");}));return;}
   showDialog("Enable MFA",simpleForm([pw],"Start setup",async()=>{const result=await request("auth/mfa/start",{password:pw.node.value});const p=field("Password","input",{type:"password",required:true,autocomplete:"current-password"}),otp=field("Authenticator code","input",{inputmode:"numeric",maxlength:6,required:true,autocomplete:"one-time-code"});showDialog("Confirm MFA",el("div","stack",el("p","",tr("Add this secret manually in your authenticator app as a time-based six-digit code.")),el("div","codeblock",result.secret),simpleForm([p,otp],"Confirm MFA",async()=>{const confirmed=await request("auth/mfa/confirm",{password:p.node.value,otp:otp.node.value});wipe();renderLogin("MFA enabled. Sign in again after saving recovery codes.");showDialog("Recovery codes",el("div","stack",el("p","",tr("Save these single-use codes securely. They will not be shown again.")),el("div","codeblock",confirmed.recoveryCodes.join("\n")),button("I have saved the codes",()=>modal.close(),{cls:"primary"})));})));}));}
@@ -493,7 +578,16 @@ window.addEventListener("offline",()=>notify(tr("Offline. Mail is not synchroniz
 window.addEventListener("online",()=>notify(tr("Connected. Refresh when ready.")));
 window.addEventListener("pagehide",()=>{wipe();app.replaceChildren();});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
-document.addEventListener("keydown",e=>{if(!session||modal.open||e.target.matches("input,textarea,select,[contenteditable]"))return;if(e.key==="c"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();composeDialog();}});
+const SHORTCUTS=[["c","Compose"],["j","Next message"],["k","Previous message"],["r","Reply"],["f","Forward"],["s","Star or unstar"],["#","Move to Trash"],["/","Search"],["?","Show shortcuts"]];
+function shortcutsDialog(){showDialog("Keyboard shortcuts",el("dl","keys",SHORTCUTS.map(([key,label])=>el("div","",el("dt","",el("kbd","",key)),el("dd","",tr(label))))));}
+function step(delta){const shown=visibleRows();if(!shown.length)return;const at=shown.findIndex(m=>messageKey(m)===selectedKey),next=shown[at<0?0:!opened?at:Math.min(shown.length-1,Math.max(0,at+delta))];if(opened&&messageKey(next)===messageKey(opened))return;openMessage(next);document.querySelector(".mailrow.selected")?.scrollIntoView({block:"nearest"});}
+document.addEventListener("keydown",e=>{
+  if(!session||modal.open||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.target.closest?.("input,textarea,select,[contenteditable]"))return;
+  const ready=opened&&detail&&!readerLoading;
+  const action={c:()=>composeDialog(),j:()=>step(1),k:()=>step(-1),r:ready&&(()=>reply("reply")),f:ready&&(()=>reply("forward")),s:ready&&(()=>flag("starred",!opened.starred)),"#":ready&&trash,"/":()=>document.querySelector(".top .search input")?.focus(),"?":shortcutsDialog}[e.key];
+  if(!action||(e.repeat&&e.key!=="j"&&e.key!=="k"))return;e.preventDefault();action();
+});
+window.addEventListener("beforeunload",e=>{if(session&&(trashQueue.size||(modal.open&&composeDirty()))){e.preventDefault();e.returnValue="";}});
 let lastInteraction=Date.now();for(const type of ["pointerdown","keydown"])window.addEventListener(type,()=>{lastInteraction=Date.now();},{passive:true});
 window.addEventListener("storage",e=>{if(e.key==="aw-signout-pending"&&e.newValue==="yes"){wipe();logoutUnconfirmed=true;renderLogin("Sign-out requested in another tab.");}else if(e.key==="aw-signout-pending"&&e.newValue==="no"&&logoutUnconfirmed){logoutUnconfirmed=false;renderLogin("Signed out in another tab.");}});
 setInterval(()=>{if(session&&navigator.onLine&&document.visibilityState==="visible"&&Date.now()-lastInteraction<300000&&!modal.open&&!loading&&!opened&&!term&&session.mailboxes.length<=4&&Date.now()-lastSync>=pollDelay)load(true);},30000);

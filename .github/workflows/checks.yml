@@ -53,6 +53,22 @@ jobs:
       - run: node --test tests/aiwamail-staging-release.test.mjs
       - run: npx wrangler deploy --dry-run --outdir .wrangler/aiwamail-staging --config src/aiwamail/auth/wrangler.staging.jsonc
 
+  production-profile:
+    name: Approved MIAB production origin bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/aiwamail-staging-release.test.mjs
+      - run: npx wrangler deploy --dry-run --outdir .wrangler/aiwamail-production --config src/aiwamail/auth/wrangler.production.jsonc
+
   legacy-static:
     name: Upstream lint and types
     runs-on: ubuntu-latest

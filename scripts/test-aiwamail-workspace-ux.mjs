@@ -66,6 +66,13 @@ try{
   await page.keyboard.press("c");await signed();
   await page.keyboard.press("Escape");assert.equal(await page.locator("dialog[open]").count(),0,"untouched closes silently");
   await page.keyboard.press("c");await signed();
+  // Desktop compose is a full page: every field and action fits without scrolling.
+  for(const size of [{width:1440,height:900},{width:1280,height:680},{width:900,height:700}]){
+    await page.setViewportSize(size);await shot("compose-"+size.width);
+    const fit=await page.evaluate(()=>{const d=document.querySelector("dialog"),c=d.querySelector(".compose"),r=d.getBoundingClientRect();return {w:r.width,h:r.height,scroll:c.scrollHeight-c.clientHeight,send:d.querySelector(".compose-actions").getBoundingClientRect().bottom};});
+    assert.equal(fit.w,size.width);assert.equal(fit.h,size.height);assert.ok(fit.scroll<=1,"compose scrolls at "+size.width+"x"+size.height+" by "+fit.scroll);assert.ok(fit.send<=size.height);
+  }
+  await page.setViewportSize({width:1440,height:900});
   const to=dlg.getByLabel("To",{exact:true});await to.pressSequentially("imr");await page.locator(".suggestion").first().waitFor();await shot("suggest");await to.press("Enter");assert.equal(await to.inputValue(),"imran@example.com, ");
   for(let i=0;i<3;i++){await page.keyboard.press("Escape");await dlg.getByText("Discard this message?",{exact:false}).waitFor();}
   await shot("discard");await dlg.getByRole("button",{name:"Keep editing"}).click();

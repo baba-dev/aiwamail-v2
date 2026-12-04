@@ -15,3 +15,7 @@ Browser-only additions to the AiwaMail workspace. No new routes, bindings, migra
 | Instant filter | Loaded rows only: All, Unread, Starred and text, with Arabic folding. |
 
 Checks: `node --test tests/aiwamail-ux.test.mjs` and `npm run workspace:ux` (synthetic API, no mail server).
+
+## Compose on wide screens
+
+Above 860 px, compose fills the window instead of opening as a small box: addresses in two columns, the message beside attachments and notes, and the actions along the bottom. Narrower screens keep the single-column dialog.

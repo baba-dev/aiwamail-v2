@@ -259,9 +259,12 @@ function composeDialog(context){
   const insertSignature=button("Insert saved signature",async()=>{if(busy||frozen)return;const id=from.node.value;try{const data=await request("mail/account/overview",{grantId:id});if(from.node.value!==id||text.node.disabled||!text.node.isConnected)return;const signature=data.profile.signature;if(!signature){notify(tr("No signature saved for this mailbox."));return;}text.node.value=withSignature(text.node.value,signature,quoted);}catch(e){notify(errorText(e));}},{glyph:"pen"});
   const discardOriginal=context?.mode==="draft"?button("Discard original draft",async()=>{if(busy||!confirm("Move the original draft to Trash? Any saved revision is kept."))return;await moveMessage(context.source,"trash");}):null;
   const closeNote=el("small","muted",tr("Unsubmitted content is kept only in this dialog. Closing discards it after you confirm. If submission was attempted, check Outbox before creating a new send."));
-  showDialog("Compose",el("div","stack compose",[from,to,cc,bcc,subject,text,file].map(f=>f.wrap),forwarding,status,error,el("div","compose-footer",ask,el("div","inline compose-actions",hasFeature("deliveryWrite")?send:null,save,discardOriginal,hasFeature("ai")?aiAssist:null,insertSignature,button("Outbox",()=>{if(!busy)outboxDialog();}))),closeNote));
+  // Wide screens lay this out as a full page: addresses on top, message beside attachments and notes.
+  const head=el("div","compose-head",[from,to,cc,bcc,subject].map(f=>el("div","compose-field",f.wrap)));text.wrap.classList.add("compose-message");
+  showDialog("Compose",el("div","stack compose",head,el("div","compose-body",text.wrap,el("div","compose-side stack",file.wrap,forwarding,status,error,closeNote)),el("div","compose-footer",ask,el("div","inline compose-actions",hasFeature("deliveryWrite")?send:null,save,discardOriginal,hasFeature("ai")?aiAssist:null,insertSignature,button("Outbox",()=>{if(!busy)outboxDialog();})))));
   if(!send.isConnected&&!save.isConnected)return;
   modal.className="composer";
+  if(matchMedia("(min-width:861px)").matches){const first=to.node.value?text.node:to.node;first.focus();if(first===text.node)first.setSelectionRange(0,0);}
   modalGuard=next=>{if(!dirty()){next();return;}askInline(ask,tr("Discard this message? What you typed will be lost."),tr("Discard"),tr("Keep editing"),true).then(yes=>{if(yes){modalGuard=null;next();}});};
   composeDirty=()=>send.isConnected&&(dirty()||sendHold!==null);
   for(const f of [to,cc,bcc])recipientSuggest(f.node,()=>[...contacts.values()]);

@@ -33,7 +33,7 @@ export function parseQuota(frames){
 }
 export function makeQuotaReader(connect,host){
  return async g=>{
-  try{return await withImapConnection(connect,{host,email:g.email,password:g.password},async imap=>{
+  try{return await withImapConnection(connect,{host:g.host??host,email:g.email,password:g.password},async imap=>{
    const caps=(await imap.command("CAPABILITY")).filter(x=>/^\* CAPABILITY /i.test(x.line)).flatMap(x=>x.line.slice(13).toUpperCase().split(/\s+/));
    if(!caps.includes("QUOTA")&&!caps.some(x=>x.startsWith("QUOTA=")))return {status:"unsupported",storage:[]};
    return parseQuota(await imap.command('GETQUOTAROOT "INBOX"'));

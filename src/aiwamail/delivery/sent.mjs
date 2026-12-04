@@ -38,7 +38,7 @@ async function countExact(imap,id){
 export function makeSentReconciler(connect,host){
   return async(grant,row,payload,{allowAppend,beforeAppend})=>{
     let armed=false;
-    try{return await withImapConnection(connect,{host,email:grant.email,password:grant.password},async imap=>{
+    try{return await withImapConnection(connect,{host:grant.host??host,email:grant.email,password:grant.password},async imap=>{
       const names=sentFolders(await imap.command('LIST "" "*"'));
       if(names.length!==1)return {state:"pending",code:"sent_folder_unavailable"};
       const target=names[0];

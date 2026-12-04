@@ -12,7 +12,36 @@ export function credentials(body) {
   if(typeof password!=="string"||password.length<1||password.length>512||/[^\x20-\x7e]/.test(password))return null;
   return {email:email.toLowerCase(),password};
 }
-export function makeVerifier(connect,host) {
-  const fixed=configuredHost(host);
-  return async ({email,password})=>verifyImapLogin(connect,{host:fixed,email,password});
+// Only an operator-owned domain-to-host registry may select a personal MIAB.
+// No browser API accepts a host parameter. Unmapped office domains use the fixed host.
+export function mailboxHost(env,email) {
+ const primary=configuredHost(env.MIAB_AUTH_HOST);
+ const domain=typeof email==="string"?email.toLowerCase().split("@")[1]:null;
+ if(!domain||!/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(domain))throw Error("invalid_mailbox_domain");
+ const raw=env.AIWAMAIL_MIAB_DOMAIN_ROUTES??"{}";
+ if(typeof raw!=="string"||raw.length>4096)throw Error("invalid_miab_routes");
+ let routes;try{routes=JSON.parse(raw);}catch{throw Error("invalid_miab_routes");}
+ if(!routes||typeof routes!=="object"||Array.isArray(routes)||Object.keys(routes).length>15)throw Error("invalid_miab_routes");
+ for(const [key,value] of Object.entries(routes)){
+  if(!/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(key)||key!==key.toLowerCase())throw Error("invalid_miab_routes");
+  configuredHost(value);
+ }
+ return Object.prototype.hasOwnProperty.call(routes,domain)?configuredHost(routes[domain]):primary;
+}
+// The encrypted grant records the MIAB endpoint selected during authentication.
+// Moving an email domain to a different host forces reauthentication rather
+// than silently replaying a still-decryptable password to another server.
+export function bindMailboxCredential(host,password) {
+ if(typeof password!=="string"||password.length<1||password.length>512)throw Error("invalid_password");
+ return JSON.stringify({version:1,host:configuredHost(host),password});
+}
+export function openMailboxCredential(value,host) {
+ let stored;try{stored=JSON.parse(value);}catch{throw Error("mailbox_reauth_required");}
+ if(!stored||stored.version!==1||typeof stored.host!=="string"||stored.host!==configuredHost(host)||
+    typeof stored.password!=="string"||stored.password.length<1||stored.password.length>512)throw Error("mailbox_reauth_required");
+ return stored.password;
+}
+export function makeVerifier(connect,hostOrEnv) {
+ const resolve=typeof hostOrEnv==="string"?()=>configuredHost(hostOrEnv):email=>mailboxHost(hostOrEnv,email);
+ return async ({email,password})=>verifyImapLogin(connect,{host:resolve(email),email,password});
 }

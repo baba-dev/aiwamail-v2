@@ -99,7 +99,7 @@ function asItem(record,grantId,folderId,uidValidity){
   return {grantId,folder:folderId,uid:record.uid,uidValidity,receivedAt:record.receivedAt,size:record.size,seen:record.flags.includes("\\SEEN"),starred:record.flags.includes("\\FLAGGED"),answered:record.flags.includes("\\ANSWERED"),headers:headers(record.literals[0]),headerTruncated:record.literals[0].length===HEADER_BYTES};
 }
 export function makeMailBackend(connect,host){
-  const withMail=(grant,operation,limits={})=>withImapConnection(connect,{host,email:grant.email,password:grant.password},operation,limits).catch(e=>{throw safe(e);});
+  const withMail=(grant,operation,limits={})=>withImapConnection(connect,{host:grant.host??host,email:grant.email,password:grant.password},operation,limits).catch(e=>{throw safe(e);});
   async function select(imap,name,expected,write=false){
     const data=facts(await imap.command((write?"SELECT ":"EXAMINE ")+quote(name)));
     if(expected!==undefined&&expected!==null&&data.uidValidity!==expected)bad("uidvalidity_changed",409);

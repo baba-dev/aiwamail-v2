@@ -1,10 +1,10 @@
 import {readBody} from "./body.mjs";
 import {smtpBudget} from "../delivery/admission.mjs";
 import {draftOperations} from "../mail/drafts.mjs";
-import {matchRoute,sessionFeatures,localOrigin,d1Only,pilotMailbox} from "./policy.mjs";
+import {matchRoute,sessionFeatures,localOrigin,d1Only,pilotMailbox,trustedClientAddress} from "./policy.mjs";
 import { authService,AuthError } from "./service.mjs";
 import { makeKeys } from "./crypto.mjs";
-import { makeVerifier,configuredHost } from "./miab.mjs";
+import { makeVerifier,configuredHost,mailboxHost } from "./miab.mjs";
 import { makeMailBackend } from "../mail/imap.mjs";
 import { mailCache } from "../mail/cache.mjs";
 import { mailService } from "../mail/service.mjs";
@@ -43,13 +43,14 @@ export function makeHandler(connect,parser) {
     const token=sessionCookie(request);
     try{
       if(!d1Only(env)||!env.AUTH_RATE_LIMIT||typeof env.AUTH_RATE_LIMIT.limit!=="function")throw new AuthError("service_unavailable",503);
-      // Mandatory perimeter limiter before D1. Local profile intentionally has one source IP.
-      const {success}=await env.AUTH_RATE_LIMIT.limit({key:"local-auth"});
+      // Edge-issued source identity scopes both perimeter and durable auth limits.
+      const ip=trustedClientAddress(request,env);
+      if(!ip)throw new AuthError("service_unavailable",503);
+      const {success}=await env.AUTH_RATE_LIMIT.limit({key:"ip:"+ip});
       if(!success)throw new AuthError("rate_limited",429);
       const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY,env.AIWAMAIL_ENCRYPTION_KEY??env.AIWAMAIL_AUTH_KEY,env.AIWAMAIL_PREVIOUS_ENCRYPTION_KEY??null);
-      const verify=makeVerifier(connect,env.MIAB_AUTH_HOST);
-      const auth=authService({db:env.DB,keys,verify:input=>pilotMailbox(env,input.email)?verify(input):Promise.resolve("denied")});
-      const ip="local-test";
+      const verify=makeVerifier(connect,env);
+      const auth=authService({db:env.DB,keys,hostForEmail:email=>mailboxHost(env,email),verify:input=>pilotMailbox(env,input.email)?verify(input):Promise.resolve("denied")});
       // Authenticate mail routes before reading larger draft payloads or opening any socket.
       const info=route.authenticated?await auth.info(token):null;
       if(info&&(!pilotMailbox(env,info.primaryEmail)||info.mailboxes.some(m=>!pilotMailbox(env,m.email))))throw new AuthError("unauthenticated",401);
@@ -59,7 +60,10 @@ export function makeHandler(connect,parser) {
         if(typeof parser!=="function")throw new AuthError("service_unavailable",503);
         const host=configuredHost(env.MIAB_AUTH_HOST),backend=makeMailBackend(connect,host);
         if(path.startsWith("/groupware/")){
-          const service=groupwareService({auth,dav:davClient({host,base:env.MIAB_DAV_BASE||undefined}),bookings:bookingStore(env.DB,keys),env});
+          const base=env.MIAB_DAV_BASE||undefined;
+          const scoped=g=>davClient({host:g.host??host,base});
+          const dav={discover:(g,...args)=>scoped(g).discover(g,...args),report:(g,...args)=>scoped(g).report(g,...args),write:(g,...args)=>scoped(g).write(g,...args)};
+          const service=groupwareService({auth,dav,bookings:bookingStore(env.DB,keys),env});
           return json(await service.dispatch(path,token,body));
         }
         if(path.startsWith("/account/")){
@@ -72,7 +76,7 @@ export function makeHandler(connect,parser) {
           return json(await service.dispatch(path,token,body,ip));
         }
         if(path.startsWith("/delivery/")){
-          const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),reserveSmtp:smtpBudget(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
+          const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),reserveSmtp:smtpBudget(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host:g.host??host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
           return json(await service.dispatch(path,token,body));
         }
         const service=mailService({auth,backend,cache:mailCache(env.DB,keys),parser,drafts:draftOperations(env.DB,keys)});

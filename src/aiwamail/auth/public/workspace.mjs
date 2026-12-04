@@ -176,9 +176,9 @@ function trash(){
   const m=opened,key=messageKey(m),ticket=epoch;if(hidden.has(key))return;
   const shown=visibleRows(),at=shown.findIndex(x=>messageKey(x)===key);
   hidden.add(key);opened=null;detail=null;selectedKey=at<0?null:messageKey(shown[at+1]??shown[at-1]??m);view="list";render();
-  let bar;const done=()=>{bar.remove();undoBars.delete(bar);};
+  const shownBar={node:null},done=()=>{shownBar.node.remove();undoBars.delete(shownBar.node);};
   const item=trashQueue.add(async()=>{done();try{await request("mail/trash",messageRef(m));if(ticket!==epoch)return;rows=rows.filter(x=>messageKey(x)!==key);}catch(e){if(ticket===epoch)notify(errorText(e));}finally{if(ticket===epoch){hidden.delete(key);render();}}},UNDO_MS);
-  bar=undoBar(tr("Moving to Trash"),tr("Undo"),UNDO_MS,()=>{item.cancel();done();hidden.delete(key);if(!opened&&visibleRows().some(x=>messageKey(x)===key))openMessage(m);else render();});undoBars.add(bar);
+  shownBar.node=undoBar(tr("Moving to Trash"),tr("Undo"),UNDO_MS,()=>{item.cancel();done();hidden.delete(key);if(!opened&&visibleRows().some(x=>messageKey(x)===key))openMessage(m);else render();});undoBars.add(shownBar.node);
 }
 async function moveMessage(m,op,destination){if(mutationBusy)return;const ticket=epoch;mutationBusy=true;try{await request("mail/"+op,{...messageRef(m),...(destination?{destination}:{})});if(ticket!==epoch)return;if(op!=="copy"){rows=rows.filter(x=>messageKey(x)!==messageKey(m));if(opened&&messageKey(opened)===messageKey(m)){opened=null;detail=null;selectedKey=null;view="list";}}render();notify(tr("Mailbox updated."));}catch(e){if(ticket===epoch)notify(errorText(e));}finally{mutationBusy=false;}}
 // A dialog with unsaved work sets modalGuard; every user-initiated way out goes through leaveDialog.

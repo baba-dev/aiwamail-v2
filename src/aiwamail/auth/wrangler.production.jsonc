@@ -1,0 +1,50 @@
+{
+  "name": "aiwamail-staging-preview",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "AIWAMAIL_RUNTIME": "production",
+    "AIWAMAIL_APPROVED_ORIGIN": "https://mail.aiwamediagroup.com",
+    "AIWAMAIL_PRODUCTION_APPROVED": "yes",
+    "AIWAMAIL_ALLOWED_MAILBOX_DOMAINS": "aiwamail.com,aiwamediagroup.com",
+    "MIAB_AUTH_HOST": "aiwamail.com",
+    "AIWAMAIL_MIAB_DOMAIN_ROUTES": "{}",
+    "AIWAMAIL_DAV_PILOT": "yes",
+    "AIWAMAIL_DAV_WRITE_PILOT": "yes",
+    "AIWAMAIL_BOOKING_PILOT": "yes",
+    "AIWAMAIL_AI_PILOT": "yes",
+    "AIWAMAIL_DELIVERY_MODE": "production",
+    "MIAB_DELIVERY_TEST_SEND": "no"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aiwamail-workspace",
+      "database_id": "d2f2bc57-6383-4d9c-bb58-b8f81a2547c8",
+      "migrations_dir": "migrations",
+      "remote": true
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "AUTH_RATE_LIMIT",
+      "namespace_id": "1200",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none",
+    "html_handling": "none"
+  }
+}

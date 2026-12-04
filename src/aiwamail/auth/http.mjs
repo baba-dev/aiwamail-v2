@@ -88,8 +88,9 @@ export function makeHandler(connect,parser) {
         case "/booking/request":
         case "/booking/status":
         case "/booking/cancel":{
-          if((path.endsWith("/page")||path.endsWith("/request"))&&(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes"))throw new AuthError("not_found",404);
-          const admission=pilotMailbox(env,env.AIWAMAIL_DAV_TEST_EMAIL)?env.AIWAMAIL_DAV_TEST_EMAIL.toLowerCase():null;
+          const productionBooking=env.AIWAMAIL_RUNTIME==="production"&&env.AIWAMAIL_PRODUCTION_APPROVED==="yes"&&env.AIWAMAIL_BOOKING_PILOT==="yes"&&env.AIWAMAIL_DAV_WRITE_PILOT==="yes";
+          if((path.endsWith("/page")||path.endsWith("/request"))&&!productionBooking&&(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes"))throw new AuthError("not_found",404);
+          const admission=productionBooking?null:pilotMailbox(env,env.AIWAMAIL_DAV_TEST_EMAIL)?env.AIWAMAIL_DAV_TEST_EMAIL.toLowerCase():null;
           const store=bookingStore(env.DB,keys,Date.now,admission);
           return json(path.endsWith("/page")?await store.publicPage(body.pageId):path.endsWith("/request")?await store.request(body):await store.guestStatus(body,path.endsWith("/cancel")));
         }

@@ -4,12 +4,21 @@ const CSP="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'sel
 export function workspaceRouter(api){
   return async(request,env)=>{
     const url=new URL(request.url);
+    // The existing staging hostname remains a navigation-only redirect after
+    // promotion; never redirect credential-bearing methods across origins.
+    if(env.AIWAMAIL_RUNTIME==="production"&&url.origin==="https://staging-mails.aiwamediagroup.com"){
+      if((request.method==="GET"||request.method==="HEAD")&&!url.pathname.startsWith("/api/"))
+        return new Response(null,{status:308,headers:{"Location":"https://mail.aiwamediagroup.com"+url.pathname,"Cache-Control":"no-store"}});
+      return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store"}});
+    }
     if(!localOrigin(url,env))return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store"}});
     if(url.pathname==="/__health"&&["GET","HEAD"].includes(request.method)){
       // Configured does not mean MIAB round-trip or production readiness.
       const configured=typeof env.DB?.prepare==="function"&&typeof env.AUTH_RATE_LIMIT?.limit==="function"&&
        /^[0-9a-f]{64}$/i.test(env.AIWAMAIL_AUTH_KEY??"")&&typeof env.MIAB_AUTH_HOST==="string"&&
-       typeof env.AIWAMAIL_PILOT_MAILBOXES==="string"&&env.AIWAMAIL_PILOT_MAILBOXES.trim().length>0;
+       (env.AIWAMAIL_RUNTIME==="production"
+         ?env.AIWAMAIL_PRODUCTION_APPROVED==="yes"&&typeof env.AIWAMAIL_ALLOWED_MAILBOX_DOMAINS==="string"&&env.AIWAMAIL_ALLOWED_MAILBOX_DOMAINS.trim().length>0
+         :typeof env.AIWAMAIL_PILOT_MAILBOXES==="string"&&env.AIWAMAIL_PILOT_MAILBOXES.trim().length>0);
       const body=JSON.stringify({status:configured?"configured":"unconfigured",mailTransportVerified:false,release:env.AIWAMAIL_RELEASE_SHA??"unknown"});
       return new Response(request.method==="HEAD"?null:body,{status:configured?200:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
     }

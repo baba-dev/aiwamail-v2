@@ -34,6 +34,7 @@ import React from "react";
 export const Button = React.forwardRef(function Button({ children, variant, size, className, ...props }, ref) {
   return React.createElement("button", { ref, className, ...props }, children);
 });
+export function Skeleton({ className, ...props }) { return React.createElement('div', { className, ...props }); }
 export function Tooltip({ children }) { return children; }
 export function Dialog({ open, children }) {
   return open ? React.createElement("div", { "data-testid": "snooze-dialog" }, children) : null;
@@ -57,6 +58,7 @@ function Icon(props) { return React.createElement("span", { "aria-hidden": "true
 export const Archive = Icon;
 export const ArchiveRestore = Icon;
 export const CalendarClock = Icon;
+export const Calendar04 = Icon;
 export const ChevronLeft = Icon;
 export const ChevronRight = Icon;
 export const Clock = Icon;

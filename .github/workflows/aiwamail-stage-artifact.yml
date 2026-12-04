@@ -1,0 +1,40 @@
+name: Build authenticated AiwaMail staging deployment artifact
+on:
+  push:
+    branches: [deploy/live-miab-stage]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run workspace:syntax
+      - run: npm run workspace:check
+      - run: node --test tests/aiwamail-staging-release.test.mjs
+      - run: npx wrangler deploy --dry-run --outdir .wrangler/aiwamail-staging --config src/aiwamail/auth/wrangler.staging.jsonc
+      - name: Prepare immutable bundle and asset snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          find .wrangler/aiwamail-staging -maxdepth 3 -type f -printf '%p (%s bytes)\n'
+          mkdir -p release
+          cp -R .wrangler/aiwamail-staging release/worker
+          cp -R src/aiwamail/auth/public release/public
+          git rev-parse HEAD > release/sha.txt
+          sha256sum release/sha.txt > release/sha256sum.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aiwamail-stage-bundle
+          path: release/
+          retention-days: 1
+          if-no-files-found: error

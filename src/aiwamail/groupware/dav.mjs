@@ -11,7 +11,7 @@ const child=(n,uri,local)=>children(n,uri,local)[0];
 const value=(n,uri,local)=>child(n,uri,local)?.text??null;
 export function xmlTree(text){
  if(typeof text!=="string"||text.length>262144||/<!DOCTYPE|<!ENTITY/i.test(text))bad("dav_xml_invalid",502);
- let root=null,stack=[],count=0;
+ const stack=[];let root=null,count=0;
  try{
   const p=new SaxesParser({xmlns:true});
   p.on("doctype",()=>{throw Error("doctype");});

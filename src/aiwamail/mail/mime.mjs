@@ -5,7 +5,7 @@ function preflight(bytes){
   let lines=0,boundaries=0,headerEnd=false;
   for(let i=0,start=0;i<bytes.length;i++){
     if(bytes[i]!==10)continue;
-    if(++lines>20000)bad("mime_limit",413);
+    if(++lines>100000)bad("mime_limit",413);
     if(!headerEnd&&i>32768)bad("mime_limit",413);
     if(i-start<=1)headerEnd=true;
     if(bytes[start]===45&&bytes[start+1]===45&&++boundaries>200)bad("mime_limit",413);
@@ -28,8 +28,8 @@ export async function parseMessage(bytes,parser){
     return {index,name:bounded(x.filename,180)||"attachment-"+(index+1),size:content.byteLength,type:bounded(x.mimeType,120)||"application/octet-stream",content};
   });
   const text=bounded(mail.text,100000);
-  // HTML is never returned/rendered in C. HTML-only messages can be downloaded as EML.
-  return {subject:bounded(mail.subject),from:mail.from?addresses([mail.from])[0]:null,to:addresses(mail.to),cc:addresses(mail.cc),replyTo:addresses(mail.replyTo),messageId:bounded(mail.messageId),inReplyTo:bounded(mail.inReplyTo),references:bounded(mail.references,2048),text,htmlAvailable:!!mail.html,textTruncated:typeof mail.text==="string"&&mail.text.length>100000,attachments};
+  // Untrusted HTML is bounded and rendered only by the isolated allowlist reader.
+  return {subject:bounded(mail.subject),from:mail.from?addresses([mail.from])[0]:null,to:addresses(mail.to),cc:addresses(mail.cc),bcc:addresses(mail.bcc),replyTo:addresses(mail.replyTo),messageId:bounded(mail.messageId),inReplyTo:bounded(mail.inReplyTo),references:bounded(mail.references,2048),text,html:bounded(mail.html,100000),htmlAvailable:!!mail.html,textTruncated:typeof mail.text==="string"&&mail.text.length>100000,attachments};
 }
 const emailPattern=/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i;
 function recipients(value){
@@ -40,7 +40,7 @@ function recipients(value){
 function base64Utf8(s){const bytes=enc.encode(s);let out="";for(let i=0;i<bytes.length;i++)out+=String.fromCharCode(bytes[i]);return btoa(out);}
 const encodeSubject=s=>{
   // Fold each encoded-word by code point; do not split surrogate pairs or exceed RFC2047 limits.
-  let chunk="",out=[];
+  let chunk="";const out=[];
   for(const ch of s){
     if(enc.encode(chunk+ch).length>42){out.push("=?UTF-8?B?"+base64Utf8(chunk)+"?=");chunk="";}
     chunk+=ch;
@@ -58,6 +58,24 @@ export function draftMime(grant,body,id,now=new Date()){
   const lines=["From: "+grant.email,"To: "+to.join(",\r\n "),...(cc.length?["Cc: "+cc.join(",\r\n ")]:[]),...(bcc.length?["Bcc: "+bcc.join(",\r\n ")]:[]),"Subject: "+encodeSubject(body.subject),"Date: "+now.toUTCString(),"Message-ID: <aiwamail-draft-"+id+"@"+grant.email.split("@")[1]+">",...(parent?["In-Reply-To: "+parent,"References: "+parent]:[]),"MIME-Version: 1.0","Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",base64Utf8(body.text.replace(/\r\n|\r|\n/g,"\r\n")).match(/.{1,76}/g)?.join("\r\n")??"",""];
   return lines.join("\r\n");
 }
+export function safeDownloadName(filename){
+ const name=Array.from(String(filename).replace(/[\x00-\x1f\x7f/\\:\u202a-\u202e\u2066-\u2069]/g,"_")).slice(0,180).join("").trim();
+ return !name||name==="."||name===".."?"download.bin":name;
+}
 export function attachmentResponse(bytes,filename="download.bin"){
-  return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+filename.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100)+'"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
+ const safe=safeDownloadName(filename),fallback=safe.replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100)||"download.bin";
+ const extended=encodeURIComponent(new TextDecoder().decode(enc.encode(safe))).replace(/['()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
+  return new Response(bytes,{status:200,headers:{"Content-Type":"application/octet-stream","Content-Disposition":'attachment; filename="'+fallback+'"; filename*=UTF-8\'\''+extended,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'","Referrer-Policy":"no-referrer"}});
+}
+
+/** Read the exact authorized Draft resource again at save/send time. Never trust a client-supplied Message-ID. */
+export async function readEditableDraft(grant,source,backend,parser){
+ const mail=await parseMessage(await backend.openDraft(grant,source),parser);
+ if(mail.attachments.length||mail.htmlAvailable||mail.textTruncated||mail.text===null)bad("draft_edit_unsupported",409);
+ const parent=mail.inReplyTo??null;
+ if(parent!==null&&(typeof parent!=="string"||parent.length>250||/[^\x21-\x7e]/.test(parent)||!/^<[^<>]+>$/.test(parent)))bad("draft_thread_unsupported",409);
+ // The simple composer only writes one parent. Do not truncate an externally managed chain.
+ if(mail.references&&mail.references!==parent)bad("draft_thread_unsupported",409);
+ if(parent&&mail.from?.address?.toLowerCase()!==grant.email.toLowerCase())bad("draft_thread_unsupported",409);
+ return {mail,parent};
 }

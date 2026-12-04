@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { build } from "./helpers/legacy-sqlite-build.mjs";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 

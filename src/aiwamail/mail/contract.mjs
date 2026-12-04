@@ -21,8 +21,8 @@ export function page(body){
   return {grantId:body.grantId,folder:folder(body.folder),limit,cursor};
 }
 export function searchTerm(v){
-  // ASCII search until UTF8/CHARSET support is validated against the actual server.
-  if(typeof v!=="string"||v.trim().length<1||v.length>120||/[^\x20-\x7e]/.test(v))bad("invalid_search");
+  // Non-ASCII search uses a synchronizing UTF-8 literal, never a quoted command.
+  if(typeof v!=="string"||v.trim().length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v)||!v.isWellFormed())bad("invalid_search");
   return v.trim();
 }
 export const allowedFlags={seen:"\\Seen",starred:"\\Flagged",answered:"\\Answered"};

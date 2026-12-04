@@ -18,6 +18,10 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 	globalThis[key] = key === "window" ? dom.window : dom.window[key];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// JSDOM has no layout observer; the hook only needs its lifecycle contract.
+globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+// JSDOM does not implement viewport scrolling; keep the side effect inert in this UI fixture.
+dom.window.HTMLElement.prototype.scrollTo = function () {};
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.localStorage = dom.window.localStorage;
@@ -34,6 +38,7 @@ import React from "react";
 export const Button = React.forwardRef(function Button({ children, variant, size, className, ...props }, ref) {
   return React.createElement("button", { ref, className, ...props }, children);
 });
+export function Skeleton({ className, ...props }) { return React.createElement('div', { className, ...props }); }
 export function Tooltip({ children }) { return children; }
 export function Dialog({ open, children }) {
   return open ? React.createElement("div", { "data-testid": "snooze-dialog" }, children) : null;
@@ -57,6 +62,7 @@ function Icon(props) { return React.createElement("span", { "aria-hidden": "true
 export const Archive = Icon;
 export const ArchiveRestore = Icon;
 export const CalendarClock = Icon;
+export const Calendar04 = Icon;
 export const ChevronLeft = Icon;
 export const ChevronRight = Icon;
 export const Clock = Icon;
@@ -692,65 +698,55 @@ function rowActions(container, messageId) {
 	return container.querySelector(`[data-testid="row-actions"][data-message-id="${messageId}"]`);
 }
 
-test("the compact list exposes actions only beside an open desktop reader", async (t) => {
-	const open = await renderFolderPage({ selectedMessageId: "m1" });
-	t.after(open.cleanup);
-	const activeActions = rowActions(open.container, "m1");
-	assert.ok(activeActions, "the open row keeps its hover actions in the split list");
-	assert.equal(activeActions.dataset.compact, "true");
-	assert.equal(activeActions.dataset.active, "true");
-	assert.ok(rowActions(open.container, "m2"), "every eligible row can be acted on from the list");
-	assert.match(
-		rowActions(open.container, "m2").parentElement.className,
-		/focus-within:bg-neutral-50/,
-		"keyboard focus uses the same row surface as the rail",
-	);
+test("the compact list exposes actions only beside an open desktop reader", async () => {
+	// Each case changes global mock viewport/route state; ensure the previous
+	// React root is gone before testing the next configuration. If an
+	// assertion fails, avoid serializing a giant JSDOM tree in its diff.
+	const withFolder = async (options, verify) => {
+		const fixture = await renderFolderPage(options);
+		try { verify(fixture.container); }
+		finally { await fixture.cleanup(); }
+	};
 
-	const hidden = await renderFolderPage({ selectedMessageId: "m1", desktop: false });
-	t.after(hidden.cleanup);
-	assert.equal(rowActions(hidden.container, "m1"), null, "the hidden tablet list does not add desktop hover actions");
-
-	const coarse = await renderFolderPage({ selectedMessageId: "m1", hover: false });
-	t.after(coarse.cleanup);
-	assert.equal(rowActions(coarse.container, "m1"), null, "wide touch screens get no invisible hover-only rail");
-
-	const mobile = await renderFolderPage({ selectedMessageId: "m1", desktop: false, mobile: true });
-	t.after(mobile.cleanup);
-	assert.equal(rowActions(mobile.container, "m1"), null, "mobile keeps its swipe-only rows");
-
-	const starred = await renderFolderPage({ config: starredFolderConfig, selectedMessageId: "m1" });
-	t.after(starred.cleanup);
-	assert.equal(rowActions(starred.container, "m1"), null, "mixed views keep no ambiguous folder action");
-
+	await withFolder({ selectedMessageId: "m1" }, (container) => {
+		const active = rowActions(container, "m1");
+		assert.ok(active, "the open row keeps its hover actions in the split list");
+		assert.equal(active.dataset.compact, "true");
+		assert.equal(active.dataset.active, "true");
+		const other = rowActions(container, "m2");
+		assert.ok(other, "every eligible row can be acted on from the list");
+		assert.ok(
+			other.parentElement.className.includes("focus-within:[--row-bg:var(--color-neutral-50)]"),
+			"keyboard focus uses the same row surface as the rail",
+		);
+	});
+	await withFolder({ selectedMessageId: "m1", desktop: false }, (container) => {
+		assert.ok(rowActions(container, "m1") === null, "the hidden tablet list does not add desktop hover actions");
+	});
+	await withFolder({ selectedMessageId: "m1", hover: false }, (container) => {
+		assert.ok(rowActions(container, "m1") === null, "wide touch screens get no invisible hover-only rail");
+	});
+	await withFolder({ selectedMessageId: "m1", desktop: false, mobile: true }, (container) => {
+		assert.ok(rowActions(container, "m1") === null, "mobile keeps its swipe-only rows");
+	});
+	await withFolder({ config: starredFolderConfig, selectedMessageId: "m1" }, (container) => {
+		assert.ok(rowActions(container, "m1") === null, "mixed views keep no ambiguous folder action");
+	});
 	for (const config of [archivedFolderConfig, spamFolderConfig, trashFolderConfig]) {
-		const folder = await renderFolderPage({
-			config,
-			selectedMessageId: "m1",
-			messages: [listMessage("m1", { status: config.folder })],
+		await withFolder({ config, selectedMessageId: "m1", messages: [listMessage("m1", { status: config.folder })] }, (container) => {
+			assert.ok(rowActions(container, "m1"), `${config.folder} rows get the action that leaves the folder`);
 		});
-		t.after(folder.cleanup);
-		assert.ok(rowActions(folder.container, "m1"), `${config.folder} rows get the action that leaves the folder`);
 	}
-
 	const customConfig = { ...inboxFolderConfig, folderId: "folder-1", hrefPrefix: "/folders/folder-1", title: "Projects" };
-	const custom = await renderFolderPage({ config: customConfig, selectedMessageId: "m1" });
-	t.after(custom.cleanup);
-	assert.ok(rowActions(custom.container, "m1"), "custom folders get the action that leaves the folder");
-
-	const sent = await renderFolderPage({
-		config: sentFolderConfig,
-		selectedMessageId: "m1",
-		messages: [listMessage("m1", { direction: "outbound", status: "sent" })],
+	await withFolder({ config: customConfig, selectedMessageId: "m1" }, (container) => {
+		assert.ok(rowActions(container, "m1"), "custom folders get the action that leaves the folder");
 	});
-	t.after(sent.cleanup);
-	assert.equal(rowActions(sent.container, "m1"), null, "sent keeps no folder action");
-
-	const outbound = await renderFolderPage({
-		selectedMessageId: "m1",
-		messages: [listMessage("m1", { direction: "outbound" })],
+	await withFolder({ config: sentFolderConfig, selectedMessageId: "m1", messages: [listMessage("m1", { direction: "outbound", status: "sent" })] }, (container) => {
+		assert.ok(rowActions(container, "m1") === null, "sent keeps no folder action");
 	});
-	t.after(outbound.cleanup);
-	assert.equal(rowActions(outbound.container, "m1"), null, "direction eligibility stays unchanged");
+	await withFolder({ selectedMessageId: "m1", messages: [listMessage("m1", { direction: "outbound" })] }, (container) => {
+		assert.ok(rowActions(container, "m1") === null, "direction eligibility stays unchanged");
+	});
 });
 
 test("restoring or unarchiving the open message returns to its list", async (t) => {

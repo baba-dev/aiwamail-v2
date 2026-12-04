@@ -1,5 +1,6 @@
 import {randomToken,rateKey,seal,unseal} from "../auth/crypto.mjs";
 import {bad} from "../mail/contract.mjs";
+import {operationKey,admitOperation,HISTORY_AGE,compactDeliverySQL} from "../mail/operation-key.mjs";
 import {composeMime,MAX_PAYLOAD} from "./compose.mjs";
 const LEASE=60_000;
 const MAX_ROWS=4096;
@@ -27,15 +28,16 @@ export function deliveryLedger(db,keys,now=Date.now){
     return get(g,id);
   }
   async function enqueue(g,idem,input,notBefore){
-    if(!validId(idem))bad("invalid_idempotency_key");
+    operationKey(idem);
     const fp=await rateKey(keys,"delivery-payload",JSON.stringify([input,notBefore]));
     const previous=await first("SELECT * FROM aw_delivery WHERE "+owner+" AND idem=?",g.accountId,g.email,idem);
     if(previous){if(previous.fingerprint!==fp)bad("idempotency_conflict",409);return publicRow(previous);}
     const t=now(),id=randomToken(16);
+    if(admitOperation(idem,t).version===2)await run(compactDeliverySQL,t-HISTORY_AGE);
     if(!Number.isSafeInteger(notBefore)||notBefore<0||notBefore>t+7*86400000)bad("invalid_schedule");
     const {messageId,payload}=composeMime(g,input,id,t);
     const encrypted=await seal(keys,scope(g,id),JSON.stringify(payload));
-    // Bound retained payloads and tombstones. Do not delete idempotency records to reclaim capacity.
+    // Bound retained payloads and tombstones; only expired v2 terminal history is compacted.
     await run("INSERT INTO aw_delivery(id,account_id,mailbox,idem,fingerprint,message_id,envelope,state,not_before,created_at,updated_at) SELECT ?,?,?,?,?,?,?,'queued',?,?,? WHERE "+live+" AND (SELECT COUNT(*) FROM aw_delivery)<"+MAX_ROWS+" AND (SELECT COUNT(*) FROM aw_delivery WHERE envelope IS NOT NULL)<"+MAX_LIVE+" AND (SELECT COUNT(*) FROM aw_delivery WHERE "+owner+" AND envelope IS NOT NULL)<8 ON CONFLICT(account_id,mailbox,idem) DO NOTHING",id,g.accountId,g.email,idem,fp,messageId,encrypted,notBefore,t,t,...active(g,t),g.accountId,g.email);
     const row=await first("SELECT * FROM aw_delivery WHERE "+owner+" AND idem=?",g.accountId,g.email,idem);
     if(!row)bad("delivery_capacity_reached",429);

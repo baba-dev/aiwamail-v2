@@ -18,6 +18,11 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 	globalThis[key] = key === "window" ? dom.window : dom.window[key];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// JSDOM reports zero layout width. Model an actual desktop viewport so the
+// route-retention test exercises the visible two-column reader rather than
+// inadvertently switching to single-column (hidden list) mode.
+Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return globalThis.__testIsDesktop === false ? 390 : 1200; } });
+dom.window.HTMLElement.prototype.scrollTo=function(options){this.scrollTop=options.top??0;};
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.ResizeObserver = class {
@@ -99,6 +104,7 @@ export function usePageLoading() {}
 	["@/components/sidebar-mobile-utils", `
 export function useIsMobile() { return false; }
 export function useIsDesktop() { return globalThis.__testIsDesktop !== false; }
+export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 export function useHasHover() { return true; }
 `],
 	["@/components/messages/use-conversation-view", `
@@ -208,16 +214,21 @@ globalThis.__testMailboxState = {
 	mailboxes: [],
 };
 
+// Model the referential stability of the real message query. Returning fresh
+// arrays/callbacks on every render makes LoadedPage repeatedly publish its page
+// state, creating a test-only render loop when the reader route changes back.
+const pageCache = new Map();
 globalThis.__testMessageList = (filters) => {
 	const offset = filters?.offset ?? 0;
-	const messages = allMessages.slice(offset, offset + 25);
-	return {
-		messages,
+	const key = `${offset}:${filters?.limit ?? 25}`;
+	if (!pageCache.has(key)) pageCache.set(key, {
+		messages: allMessages.slice(offset, offset + 25),
 		isLoading: false,
 		total: allMessages.length,
 		limit: 25,
 		updateMessages() {},
-	};
+	});
+	return pageCache.get(key);
 };
 
 async function renderInbox({ desktop = true, twoColumnReading = true } = {}) {
@@ -272,7 +283,9 @@ test("opening a message keeps the selection made while no message was open", asy
 });
 
 test("opening a message keeps the selection on a page other than the first", async (t) => {
-	const { container, cleanup } = await renderInbox();
+	// The two-column desktop list is scroll-virtualized, not button-paginated.
+	// Exercise page navigation in the single-column list where Next Page exists.
+	const { container, cleanup } = await renderInbox({ desktop: false });
 	t.after(cleanup);
 
 	const nextPage = container.querySelector('button[aria-label="list.nextPage"]');
@@ -325,15 +338,15 @@ test("the folder list stays mounted while reading and after returning to the fol
 		globalThis.__setTestPathname("/inbox/m1");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "opening a message does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail is shown");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the split list stays interactive");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the split list stays interactive");
 
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "returning to the folder does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder does not remount the list");
 	assert.equal(container.querySelector('[data-testid="message-detail"]'), null, "the message detail is closed");
 });
 

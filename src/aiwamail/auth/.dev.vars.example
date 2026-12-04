@@ -25,3 +25,14 @@ AIWAMAIL_DAV_TEST_EMAIL=
 MIAB_DAV_BASE=/cloud/remote.php/dav/
 AIWAMAIL_DAV_WRITE_TEST=no
 AIWAMAIL_BOOKING_TEST=no
+
+# I: explicit list of disposable mailboxes; empty fails closed.
+AIWAMAIL_PILOT_MAILBOXES=
+
+# Optional encryption rotation. Leave unset until following the rotation runbook.
+# AIWAMAIL_AUTH_KEY remains the stable HMAC root for durable replay identities.
+# AIWAMAIL_ENCRYPTION_KEY=<64 hex characters>
+# AIWAMAIL_PREVIOUS_ENCRYPTION_KEY=<previous encryption root during migration only>
+# Opt-in controlled SMTP integration. No sending occurs just by configuring it.
+# AIWAMAIL_DELIVERY_MODE=pilot
+# AIWAMAIL_DELIVERY_RECIPIENTS=disposable-recipient@example.com

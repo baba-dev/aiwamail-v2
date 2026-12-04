@@ -47,7 +47,9 @@ test("every route group layout that renders a NavItem sidebar mounts MailSearchP
 			assert.ok(openAt < navAt && navAt < closeAt, `${name} renders <${nav}> outside MailSearchProvider`);
 		}
 	}
-	assert.ok(checked >= 3, `expected the admin, dashboard and settings layouts, checked ${checked}`);
+	assert.ok(checked >= 2, `expected admin and dashboard layouts, checked ${checked}`);
+	const settings = layouts.find(x=>x.path.includes("(settings)"));
+	assert.ok(settings && /getLegacySettingsHref/.test(settings.source) && /router\.replace\(/.test(settings.source), "legacy settings routes redirect to the dashboard modal");
 });
 
 const tempDirectory = mkdtempSync(join(root, "node_modules", "mailflare-mail-search-test-"));

@@ -1,3 +1,7 @@
+import {readBody} from "./body.mjs";
+import {smtpBudget} from "../delivery/admission.mjs";
+import {draftOperations} from "../mail/drafts.mjs";
+import {matchRoute,sessionFeatures,localOrigin,d1Only,pilotMailbox} from "./policy.mjs";
 import { authService,AuthError } from "./service.mjs";
 import { makeKeys } from "./crypto.mjs";
 import { makeVerifier,configuredHost } from "./miab.mjs";
@@ -25,45 +29,32 @@ function sessionCookie(request){
   const matches=(request.headers.get("Cookie")??"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+"="));
   return matches.length===1?matches[0].slice(COOKIE.length+1):null;
 }
-async function readBody(request,max=4096) {
-  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("Content-Type")??""))throw new AuthError("json_required",415);
-  const length=request.headers.get("Content-Length");
-  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))throw new AuthError("body_too_large",413);
-  if(!request.body)throw new AuthError("invalid_json");
-  const reader=request.body.getReader();let size=0;const chunks=[];
-  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw new AuthError("body_too_large",413);}chunks.push(value);}}
-  finally{reader.releaseLock();}
-  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
-  try {const body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));if(!body||typeof body!=="object"||Array.isArray(body))throw Error();return body;}
-  catch{throw new AuthError("invalid_json");}
-}
 export function makeHandler(connect,parser) {
   return async (request,env)=>{
     const url=new URL(request.url);
     // No public/production exposure. Host guard is defense in depth, not a deployment authorization.
-    if(url.origin!=="http://127.0.0.1:8790"||env.AIWAMAIL_AUTH_LOCAL!=="yes")return json({error:"not_found"},404);
-    const isMail=url.pathname.startsWith("/api/v2/mail/");
-    const prefix=isMail?"/api/v2/mail":"/api/v2/auth";
-    const path=url.pathname.slice(prefix.length);
-    const get=new Set(["/session","/sessions"]);
-    const post=new Set(["/login","/link","/unlink","/revoke","/logout","/mfa/start","/mfa/confirm","/mfa/disable","/recovery/request","/booking/page","/booking/request","/booking/status","/booking/cancel"]);
-    const mailPaths=new Set(["/folders","/page","/search","/unified","/message","/download","/flag","/move","/copy","/trash","/folder/create","/folder/rename","/draft/create","/compose/context","/delivery/queue","/delivery/send","/delivery/sent","/delivery/status","/delivery/list","/delivery/cancel","/delivery/discard","/ai/settings","/ai/preferences","/ai/run","/account/overview","/account/quota","/account/profile","/account/requests","/account/alias","/account/request/cancel","/account/recovery/enroll","/account/recovery/revoke","/account/password/change","/groupware/collections","/groupware/list","/groupware/create","/groupware/update","/groupware/delete","/groupware/bookings/list","/groupware/bookings/publish","/groupware/bookings/unpublish","/groupware/bookings/confirm","/groupware/bookings/reconcile","/groupware/bookings/decline"]);
-    if(!url.pathname.startsWith(prefix+"/")||(isMail?request.method!=="POST"||!mailPaths.has(path):!(request.method==="GET"&&get.has(path)||request.method==="POST"&&post.has(path))))return json({error:"not_found"},404);
+    if(!localOrigin(url,env))return json({error:"not_found"},404);
+    const route=matchRoute(request.method,url,env);
+    if(!route)return json({error:"not_found"},404);
+    const {isMail,path}=route;
     if(request.headers.has("Authorization"))return json({error:"forbidden"},403);
     const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");
     if((origin!==null&&origin!==url.origin)||site==="cross-site"||site==="same-site"||(request.method==="POST"&&origin!==url.origin))return json({error:"forbidden"},403);
     const token=sessionCookie(request);
     try{
-      if(!env.DB||!env.AUTH_RATE_LIMIT||typeof env.AUTH_RATE_LIMIT.limit!=="function")throw new AuthError("service_unavailable",503);
+      if(!d1Only(env)||!env.AUTH_RATE_LIMIT||typeof env.AUTH_RATE_LIMIT.limit!=="function")throw new AuthError("service_unavailable",503);
       // Mandatory perimeter limiter before D1. Local profile intentionally has one source IP.
       const {success}=await env.AUTH_RATE_LIMIT.limit({key:"local-auth"});
       if(!success)throw new AuthError("rate_limited",429);
-      const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY);
-      const auth=authService({db:env.DB,keys,verify:makeVerifier(connect,env.MIAB_AUTH_HOST)});
+      const keys=await makeKeys(env.AIWAMAIL_AUTH_KEY,env.AIWAMAIL_ENCRYPTION_KEY??env.AIWAMAIL_AUTH_KEY,env.AIWAMAIL_PREVIOUS_ENCRYPTION_KEY??null);
+      const verify=makeVerifier(connect,env.MIAB_AUTH_HOST);
+      const auth=authService({db:env.DB,keys,verify:input=>pilotMailbox(env,input.email)?verify(input):Promise.resolve("denied")});
       const ip="local-test";
       // Authenticate mail routes before reading larger draft payloads or opening any socket.
-      if(isMail)await auth.info(token);
-      const body=request.method==="POST"?await readBody(request,isMail&&path==="/ai/run"?8192:isMail&&path==="/delivery/queue"?128*1024:isMail&&path==="/draft/create"?32768:4096):null;
+      const info=route.authenticated?await auth.info(token):null;
+      if(info&&(!pilotMailbox(env,info.primaryEmail)||info.mailboxes.some(m=>!pilotMailbox(env,m.email))))throw new AuthError("unauthenticated",401);
+      if(info&&!sessionFeatures(env,info)[route.feature])throw new AuthError("not_found",404);
+      const body=request.method==="POST"?await readBody(request,route.max):null;
       if(isMail){
         if(typeof parser!=="function")throw new AuthError("service_unavailable",503);
         const host=configuredHost(env.MIAB_AUTH_HOST),backend=makeMailBackend(connect,host);
@@ -81,10 +72,10 @@ export function makeHandler(connect,parser) {
           return json(await service.dispatch(path,token,body,ip));
         }
         if(path.startsWith("/delivery/")){
-          const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
+          const service=deliveryService({auth,ledger:deliveryLedger(env.DB,keys),reserveSmtp:smtpBudget(env.DB,keys),backend,parser,env,submit:(g,payload,beforeData)=>submitSmtp(connect,{host,email:g.email,password:g.password},payload,beforeData),reconcile:makeSentReconciler(connect,host)});
           return json(await service.dispatch(path,token,body));
         }
-        const service=mailService({auth,backend,cache:mailCache(env.DB,keys),parser});
+        const service=mailService({auth,backend,cache:mailCache(env.DB,keys),parser,drafts:draftOperations(env.DB,keys)});
         const result=await service.dispatch(path,token,body);
         return result instanceof Response?result:json(result);
       }
@@ -93,8 +84,9 @@ export function makeHandler(connect,parser) {
         case "/booking/request":
         case "/booking/status":
         case "/booking/cancel":{
-          if(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes")throw new AuthError("not_found",404);
-          const store=bookingStore(env.DB,keys);
+          if((path.endsWith("/page")||path.endsWith("/request"))&&(env.AIWAMAIL_DAV_TEST!=="yes"||env.AIWAMAIL_BOOKING_TEST!=="yes"))throw new AuthError("not_found",404);
+          const admission=pilotMailbox(env,env.AIWAMAIL_DAV_TEST_EMAIL)?env.AIWAMAIL_DAV_TEST_EMAIL.toLowerCase():null;
+          const store=bookingStore(env.DB,keys,Date.now,admission);
           return json(path.endsWith("/page")?await store.publicPage(body.pageId):path.endsWith("/request")?await store.request(body):await store.guestStatus(body,path.endsWith("/cancel")));
         }
         case "/recovery/request":{
@@ -110,7 +102,8 @@ export function makeHandler(connect,parser) {
           const result=await auth.login(body,ip);
           return json({sessionId:result.sessionId,expiresAt:result.expires},200,{"Set-Cookie":cookie(result.token,result.expires)});
         }
-        case "/session":return json(await auth.info(token));
+        case "/features":return json(sessionFeatures(env,info));
+        case "/session":return json({...info,features:sessionFeatures(env,info)});
         case "/sessions":return json({sessions:await auth.sessions(token)});
         case "/link":return json(await auth.link(token,body,ip),201);
         case "/unlink":await auth.unlink(token,body.id);return json({ok:true});

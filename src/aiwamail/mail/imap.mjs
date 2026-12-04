@@ -1,9 +1,11 @@
+import {decodeWords} from "postal-mime";
+import {MAX_RAW_BYTES} from "./limits.mjs";
 import {withImapConnection,ProbeError} from "../../../spikes/miab/protocol.mjs";
 import {AuthError} from "../auth/service.mjs";
 import {bad,uint,folder,quote,decodeFolderName,encodeFolderName,searchTerm} from "./contract.mjs";
 const decoder=new TextDecoder();
 const enc=new TextEncoder();
-const MAX_RAW=512*1024;
+const MAX_RAW=MAX_RAW_BYTES;
 const WINDOW=128;
 const HEADER_BYTES=4096;
 const safe=(error)=>error instanceof AuthError?error:
@@ -79,7 +81,7 @@ function headers(bytes){
   for(const l of lines){
     const m=/^([a-z-]+):\s*(.*)$/i.exec(l);if(!m)continue;
     const key=m[1].toLowerCase();
-    if(["subject","from","to","date","message-id","references","in-reply-to"].includes(key)&&!Object.hasOwn(fields,key))fields[key]=m[2].replace(/[\x00-\x1f\x7f]/g," ").slice(0,512);
+    if(["subject","from","to","date","message-id","references","in-reply-to"].includes(key)&&!Object.hasOwn(fields,key))fields[key]=decodeWords(m[2]).replace(/[\x00-\x1f\x7f]/g," ").slice(0,512);
   }
   return fields;
 }
@@ -118,7 +120,7 @@ export function makeMailBackend(connect,host){
       const eligible=cache&&!request.cursor&&!request.term&&request.folder==="INBOX"&&state.modseq;
       if(eligible){try{const hit=await cache.get(grant,cacheKey);if(hit)return {...hit,state,cached:true};}catch{/* Optional cache. */}}
       const filter=request.term?" TEXT "+quote(searchTerm(request.term)):"";
-      const uids=searchUids(await imap.command("UID SEARCH UID "+low+":"+high+filter),low,high);
+      const uids=searchUids(request.term&&/[^\x20-\x7e]/.test(request.term)?await imap.searchUtf8(low,high,searchTerm(request.term)):await imap.command("UID SEARCH UID "+low+":"+high+filter),low,high);
       const selected=uids.slice(0,request.limit);
       let items=[];
       if(selected.length){
@@ -202,6 +204,16 @@ export function makeMailBackend(connect,host){
       return {ok:true,folder:targets[0].id};
     });
   }
+  async function openDraft(grant,request){
+    await withMail(grant,async imap=>{
+      const targets=list(await imap.command('LIST "" "*"')).filter(x=>x.selectable&&x.flags.includes("\\DRAFTS"));
+      if(targets.length!==1||targets[0].id!==request.folder)bad("not_a_draft",409);
+      await select(imap,request.folder,request.uidValidity);
+      const item=checkedRecords(await imap.command("UID FETCH "+request.uid+" (UID FLAGS)"),[request.uid]).get(request.uid);
+      if(!item?.flags?.includes("\\DRAFT"))bad("not_a_draft",409);
+    });
+    return raw(grant,request);
+  }
   async function renameFolder(grant,source,name,authorize){
     const destination=encodeFolderName(name);
     if(source==="INBOX"||destination==="INBOX"||source===destination)bad("invalid_folder_name");
@@ -214,5 +226,5 @@ export function makeMailBackend(connect,host){
       return {id:destination,name:decodeFolderName(destination)};
     });
   }
-  return {folders,listing,raw,change,createFolder,renameFolder,appendDraft};
+  return {folders,listing,raw,change,createFolder,renameFolder,appendDraft,openDraft};
 }

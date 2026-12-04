@@ -49,7 +49,7 @@ test("candidate slots reject overlaps, enforce UTC alignment and fail closed on 
 });
 function xml(href,props){return '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';}
 test("DAV discovery is principal scoped, conditional writes and conflicts",async()=>{
- const principal=root+"principals/users/test/",home=root+"calendars/test/";let calls=[],authorized=0;
+ const principal=root+"principals/users/test/",home=root+"calendars/test/";const calls=[];let authorized=0;
  const dav=davClient({host:"box.example.com",fetcher:async(url,opts)=>{
   const path=new URL(url).pathname;calls.push({path,method:opts.method,headers:opts.headers});
   assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Basic "+btoa(g.email+":"+g.password));
@@ -70,8 +70,8 @@ async function fixture(t){
  sqlite.prepare("INSERT INTO aw_sessions(id,account_id,token_hash,epoch,created_at,expires_at) VALUES('s','a','hash',0,0,?)").run(t0+86400000);
  sqlite.prepare("INSERT INTO aw_grants(id,session_id,email,credential,is_primary,created_at) VALUES(?,'s',?,'fake',1,0)").run(g.grantId,g.email);
  const db={prepare(sql){return bind([]);function bind(params){return {bind(...p){return bind(p)},async first(){return sqlite.prepare(sql).get(...params)??null},async all(){return {results:sqlite.prepare(sql).all(...params)}},runSync(){return {meta:{changes:Number(sqlite.prepare(sql).run(...params).changes)}}},async run(){return this.runSync()}}}},async batch(stmts){sqlite.exec("BEGIN");try{const result=stmts.map(s=>s.runSync());sqlite.exec("COMMIT");return result;}catch(e){sqlite.exec("ROLLBACK");throw e;}}};
- let now=t0;const store=bookingStore(db,await makeKeys("ab".repeat(32)),()=>now);
- return {sqlite,store,tick:n=>now+=n};
+ let now=t0;const store=bookingStore(db,await makeKeys("ab".repeat(32)),()=>now,g.email);
+ return {sqlite,store,db,tick:n=>now+=n};
 }
 const guest=(page,idem="b".repeat(32),s=slot)=>({pageId:page.id,idem,...s,name:"Guest",email:"guest@example.com"});
 test("atomic booking admission, receipt hashing, overlapping republished slots and cancellation",async t=>{
@@ -110,4 +110,13 @@ test("guest admission disabled for quarantined mailbox; foreign grants cannot re
  let calls=0;const auth={intelligenceContext:async()=>({primaryEmail:g.email}),withMailbox:async()=>{const e=Error("not_found");e.code="not_found";throw e;}};
  const service=groupwareService({auth,dav:{discover:async()=>calls++},env:{AIWAMAIL_DAV_TEST:"yes",AIWAMAIL_DAV_TEST_EMAIL:g.email}});
  await denied(service.dispatch("/groupware/collections","token",{grantId:g.grantId,kind:"calendar"}),"not_found");assert.equal(calls,0);
+});
+
+test("changing pilot mailbox blocks old published pages and new requests, not receipt recovery",async t=>{
+ const {store,db}=await fixture(t),page=await store.publish(g,"Book",collection,[slot]),row=await store.request(guest(page));
+ const other=bookingStore(db,await makeKeys("ab".repeat(32)),()=>t0,"other@example.net");
+ await denied(other.publicPage(page.id),"not_found");
+ await denied(other.request(guest(page,"c".repeat(32))),"booking_slot_unavailable");
+ assert.equal((await other.guestStatus({pageId:page.id,idem:"b".repeat(32)})).id,row.id);
+ assert.equal((await other.guestStatus({pageId:page.id,idem:"b".repeat(32)},true)).state,"cancelled");
 });

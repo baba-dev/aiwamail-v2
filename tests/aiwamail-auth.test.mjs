@@ -142,7 +142,7 @@ test("mailbox rate limit fails before ninth remote password attempt",async t=>{
 test("HTTP boundary rejects other origins, bearer tokens, legacy routes and oversized input",async t=>{
   const {db}=localDB(t);
   const handler=makeHandler(()=>assert.fail("socket should not open"));
-  const env={DB:db,AIWAMAIL_AUTH_LOCAL:"yes",MIAB_AUTH_HOST:"box.example.com",AIWAMAIL_AUTH_KEY:root,AUTH_RATE_LIMIT:{limit:async()=>({success:true})}};
+  const env={DB:db,AIWAMAIL_AUTH_LOCAL:"yes",AIWAMAIL_PILOT_MAILBOXES:"alice@example.com,bob@example.com,other@example.net",MIAB_AUTH_HOST:"box.example.com",AIWAMAIL_AUTH_KEY:root,AUTH_RATE_LIMIT:{limit:async()=>({success:true})}};
   const base="http://127.0.0.1:8790",url=base+"/api/v2/auth/login";
   const req=(headers,body="{}")=>new Request(url,{method:"POST",headers:{"Content-Type":"application/json",...headers},body});
   assert.equal((await handler(new Request("https://mails.aiwamediagroup.com/api/v2/auth/session"),env)).status,404);
@@ -232,7 +232,7 @@ test("HTTP login, cookie isolation and logout exercise the A1 IMAP parser with n
     return {readable,writable,opened:Promise.resolve(),closed:Promise.resolve(),async close(){closes++;controller.close();}};
   }
   const handler=makeHandler(connect);
-  const env={DB:db,AIWAMAIL_AUTH_LOCAL:"yes",MIAB_AUTH_HOST:"box.example.com",AIWAMAIL_AUTH_KEY:root,AUTH_RATE_LIMIT:{limit:async()=>({success:true})}};
+  const env={DB:db,AIWAMAIL_AUTH_LOCAL:"yes",AIWAMAIL_PILOT_MAILBOXES:"alice@example.com,bob@example.com,other@example.net",MIAB_AUTH_HOST:"box.example.com",AIWAMAIL_AUTH_KEY:root,AUTH_RATE_LIMIT:{limit:async()=>({success:true})}};
   const base="http://127.0.0.1:8790",prefix=base+"/api/v2/auth";
   const post=(path,data,cookie)=>handler(new Request(prefix+path,{method:"POST",headers:{"Content-Type":"application/json",Origin:base,...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(data)}),env);
   const get=cookie=>handler(new Request(prefix+"/session",{headers:{Cookie:cookie}}),env);

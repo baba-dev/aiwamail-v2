@@ -23,7 +23,7 @@ type PrimaryAction = {
 	disabled?: boolean;
 };
 
-function MessageListRowActionsComponent({ message, folder = "inbox", folderId, onAction, compact = false, onSnoozeChange, promotionTarget, onPromotionMove }: MessageListRowActionsProps) {
+function MessageListRowActionsComponent({ message, folder = "inbox", folderId, onAction, compact = false, active = false, onSnoozeChange, promotionTarget, onPromotionMove }: MessageListRowActionsProps) {
 	const { t } = useLanguage();
 	const [snoozeOpen, setSnoozeOpen] = useState(false);
 	const [snoozedUntil, setSnoozedUntil] = useState("");
@@ -122,7 +122,7 @@ function MessageListRowActionsComponent({ message, folder = "inbox", folderId, o
 	return (
 		<>
 			{compact ? (
-				<div className="pointer-events-none absolute bottom-0 right-0 z-10 flex items-center gap-2 bg-(--row-bg) pb-2 pl-4 pr-2 opacity-0 transition-opacity before:absolute before:inset-y-0 before:right-full before:w-8 before:bg-linear-to-r before:from-transparent before:to-(--row-bg) group-hover:*:pointer-events-auto group-hover:opacity-100 group-focus-within:*:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 h-14">
+				<div className={`pointer-events-none absolute bottom-2 right-2 z-10 flex h-8 items-center gap-1 rounded-full px-1 shadow-sm opacity-0 transition-opacity group-hover:*:pointer-events-auto group-hover:opacity-100 group-focus-within:*:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 ${active ? "bg-blue-50" : "bg-neutral-50"}`}>
 					{message.hasUnsubscribe && (
 						<MessageUnsubscribeButton key={message.id} messageId={message.id} variant="row" iconOnly />
 					)}

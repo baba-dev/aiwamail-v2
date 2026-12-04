@@ -19,3 +19,7 @@ Checks: `node --test tests/aiwamail-ux.test.mjs` and `npm run workspace:ux` (syn
 ## Compose on wide screens
 
 Above 860 px, compose fills the window instead of opening as a small box: addresses in two columns, the message beside attachments and notes, and the actions along the bottom. Narrower screens keep the single-column dialog.
+
+## Navigation on wide screens
+
+The mailbox picker sits in the top bar and workspace tools sit in the left rail. At 860 px and narrower both appear in the folder list instead.

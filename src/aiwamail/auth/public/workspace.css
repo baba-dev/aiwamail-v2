@@ -41,3 +41,8 @@ dialog.composer{width:min(660px,calc(100vw - 30px))}.compose label{font-size:12p
 @media(max-width:520px){.compose-actions{flex-wrap:nowrap;overflow-x:auto;padding:3px}.compose-actions button{flex:none}}
 @media(max-width:860px){.undo-stack{bottom:calc(76px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:no-preference){.undo-bar,.hold,.ask,.suggest,.code-chip{animation:appear .18s ease-out}}
+
+/* Workspace tools live in the rail and the mailbox picker in the top bar; narrow screens use the folder list. */
+.shell{grid-template-columns:88px 244px minmax(280px,365px) minmax(0,1fr)}.rail{overflow-y:auto;overflow-x:hidden;gap:6px;min-height:0}.rail>img{flex:none;margin-bottom:10px}.rail button{width:100%;height:auto;min-height:52px;flex:none;padding:6px 2px;line-height:1.25;text-align:center;white-space:normal}.top-mailbox{width:260px;min-width:0}.top-mailbox .account-select{margin:0}.side-mobile{display:none}
+@media(max-width:1150px){.shell{grid-template-columns:80px 208px minmax(260px,320px) minmax(0,1fr)}.top-mailbox{width:200px}}
+@media(max-width:860px){.shell{grid-template-columns:minmax(0,1fr)}.rail,.top-mailbox{display:none}.side-mobile{display:grid;gap:4px}}

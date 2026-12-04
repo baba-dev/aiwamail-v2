@@ -50,6 +50,9 @@ try{
   await page.getByLabel("Password",{exact:true}).fill("synthetic");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await page.locator(".mailrow").first().waitFor();
+  assert.equal(await page.locator(".top .brand").count(),0);assert.equal(await page.locator(".top select").isVisible(),true);
+  assert.equal(await page.locator(".rail").getByRole("button",{name:"Mailbox account centre"}).isVisible(),true);assert.equal(await page.locator(".side").getByRole("button",{name:"Link mailbox"}).count(),0);
+  await shot("layout");
   const f=page.locator("#aw-filter");
   await f.pressSequentially("احمد");assert.equal(await page.locator(".mailrow").count(),1);assert.equal(await f.evaluate(n=>n===document.activeElement),true);
   await f.fill("");await page.getByRole("button",{name:"Unread",exact:true}).click();assert.equal(await page.locator(".mailrow").count(),2);

@@ -274,6 +274,7 @@ function MessageListRowComponent({
 						folderId={config.folderId}
 						onAction={runRowAction}
 						compact
+						active={active || opening}
 						onSnoozeChange={onSnoozeChange}
 						promotionTarget={promotionTarget}
 						onPromotionMove={moveToCategory}

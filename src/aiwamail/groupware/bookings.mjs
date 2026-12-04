@@ -44,11 +44,14 @@ export function bookingStore(db,keys,now=Date.now,admissionMailbox=null){
  async function unpublish(g){
   await run("UPDATE aw_booking_pages SET published_until=0,revision=?,updated_at=? WHERE account_id=? AND mailbox=? AND "+live,randomToken(16),now(),g.accountId,g.email,...active(g));return {ok:true};
  }
- const openPage="p.mailbox=? AND EXISTS(SELECT 1 FROM aw_accounts a WHERE a.id=p.account_id AND a.disabled=0) AND NOT EXISTS(SELECT 1 FROM aw_mailbox_security m WHERE m.email=p.mailbox AND m.change_claim IS NOT NULL)";
+ // Production pages are scoped to their owner at publication and use opaque IDs.
+ // The single-account test restriction remains for local-only acceptance.
+ const openPage=(admissionMailbox?"p.mailbox=? AND ":"")+"EXISTS(SELECT 1 FROM aw_accounts a WHERE a.id=p.account_id AND a.disabled=0) AND NOT EXISTS(SELECT 1 FROM aw_mailbox_security m WHERE m.email=p.mailbox AND m.change_claim IS NOT NULL)";
+ const admissionParams=admissionMailbox?[admissionMailbox]:[];
  const free="NOT EXISTS(SELECT 1 FROM aw_booking_requests r WHERE r.page_id=s.page_id AND r.state IN ('pending','confirming','confirmed','unknown') AND r.start_at<s.end_at AND r.end_at>s.start_at)";
  async function publicPage(id){
   if(!opaque(id))bad("not_found",404);const t=now();
-  const page=await first("SELECT id,title,published_until FROM aw_booking_pages p WHERE id=? AND published_until>? AND "+openPage,id,t,admissionMailbox);
+  const page=await first("SELECT id,title,published_until FROM aw_booking_pages p WHERE id=? AND published_until>? AND "+openPage,id,t,...admissionParams);
   if(!page)bad("not_found",404);
   const slots=await all("SELECT s.start_at AS start,s.end_at AS end FROM aw_booking_slots s WHERE s.page_id=? AND s.start_at>=? AND "+free+" ORDER BY s.start_at LIMIT 24",id,t+15*MINUTE);
   return {id:page.id,title:page.title,expiresAt:page.published_until,slots};
@@ -63,7 +66,7 @@ export function bookingStore(db,keys,now=Date.now,admissionMailbox=null){
   const previous=await first("SELECT * FROM aw_booking_requests WHERE page_id=? AND idem=?",pageId,receipt);
   if(previous){if(previous.fingerprint!==fp)bad("idempotency_conflict",409);return safeRow(previous);}
   const id=randomToken(16),t=now(),envelope=await seal(keys,scope(pageId,id),JSON.stringify({name,email:email.toLowerCase()}));
-  await run("INSERT INTO aw_booking_requests(id,page_id,start_at,end_at,idem,fingerprint,guest_envelope,state,created_at,updated_at) SELECT ?,s.page_id,s.start_at,s.end_at,?,?,?,'pending',?,? FROM aw_booking_slots s JOIN aw_booking_pages p ON p.id=s.page_id WHERE s.page_id=? AND s.start_at=? AND s.end_at=? AND p.published_until>? AND s.start_at>=? AND "+openPage+" AND "+free+" AND (SELECT COUNT(*) FROM aw_booking_requests WHERE page_id=?)<100 AND (SELECT COUNT(*) FROM aw_booking_requests WHERE page_id=? AND state='pending')<10 ON CONFLICT DO NOTHING",id,receipt,fp,envelope,t,t,pageId,start,end,t,t+15*MINUTE,admissionMailbox,pageId,pageId);
+  await run("INSERT INTO aw_booking_requests(id,page_id,start_at,end_at,idem,fingerprint,guest_envelope,state,created_at,updated_at) SELECT ?,s.page_id,s.start_at,s.end_at,?,?,?,'pending',?,? FROM aw_booking_slots s JOIN aw_booking_pages p ON p.id=s.page_id WHERE s.page_id=? AND s.start_at=? AND s.end_at=? AND p.published_until>? AND s.start_at>=? AND "+openPage+" AND "+free+" AND (SELECT COUNT(*) FROM aw_booking_requests WHERE page_id=?)<100 AND (SELECT COUNT(*) FROM aw_booking_requests WHERE page_id=? AND state='pending')<10 ON CONFLICT DO NOTHING",id,receipt,fp,envelope,t,t,pageId,start,end,t,t+15*MINUTE,...admissionParams,pageId,pageId);
   const row=await first("SELECT * FROM aw_booking_requests WHERE page_id=? AND idem=?",pageId,receipt);
   if(!row)bad("booking_slot_unavailable",409);
   if(row.fingerprint!==fp)bad("idempotency_conflict",409);return safeRow(row);

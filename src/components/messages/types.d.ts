@@ -50,6 +50,8 @@ export type MessageListRowActionsProps = {
 	onAction: (action: RowMessageAction) => Promise<void>;
 	/** Tighter rail for the split-view message list. */
 	compact?: boolean;
+	/** Preserve the selected row surface on its hover-action pill. */
+	active?: boolean;
 	onSnoozeChange?: (messageId: string, snoozed: boolean) => void;
 	/** Where "Move to ..." would send this message; undefined hides the action (Promotions off, no full access, wrong folder). */
 	promotionTarget?: "promotions" | "inbox";

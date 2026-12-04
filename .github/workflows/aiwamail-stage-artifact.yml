@@ -34,6 +34,13 @@ jobs:
           cp -R src/aiwamail/auth/public release/public
           git rev-parse HEAD > release/sha.txt
           sha256sum release/sha.txt > release/sha256sum.txt
+      - name: Emit non-secret compiled Worker source for connected deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'AIWAMAIL_BUNDLE_BEGIN'
+          gzip -c release/worker.mjs | base64 -w 120
+          echo 'AIWAMAIL_BUNDLE_END'
       - uses: actions/upload-artifact@v4
         with:
           name: aiwamail-stage-bundle

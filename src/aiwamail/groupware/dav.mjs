@@ -65,14 +65,28 @@ export function davClient({host,base="/cloud/remote.php/dav/",fetcher=fetch}){
    const res=await fetcher(origin+path,{method,redirect:"error",cache:"no-store",signal:abort.signal,headers:{Authorization:"Basic "+btoa(g.email+":"+g.password),...headers,...(body!==undefined?{"Content-Type":method==="PUT"?(headers["Content-Type"]??"text/plain"):"application/xml; charset=utf-8"}:{})},body});
    if(res.status===401||res.status===403){await res.body?.cancel();bad("dav_access_unavailable",403);}
    if(res.status===412){await res.body?.cancel();bad("dav_conflict",409);}
-   if(!res.ok){await res.body?.cancel();bad(method==="PUT"||method==="DELETE"?"dav_write_unknown":"dav_unavailable",503);}
+   if(!res.ok){
+    await res.body?.cancel();
+    // Report a specific safe failure instead of hiding every DAV fault behind dav_unavailable.
+    // Writes may have reached the server, so never classify them as safely retryable.
+    if(method==="PUT"||method==="DELETE")bad("dav_write_unknown",503);
+    if(res.status===404)bad("dav_endpoint_not_found",503);
+    if(res.status===405)bad("dav_method_rejected",503);
+    if(res.status===408||res.status===504)bad("dav_timeout",503);
+    if(res.status===429)bad("dav_rate_limited",503);
+    if(res.status>=500)bad("dav_server_error",503);
+    bad("dav_unavailable",503);
+   }
    if(method==="PUT"||method==="DELETE"){await res.body?.cancel();if(!(method==="PUT"?[200,201,204]:[200,204]).includes(res.status))bad("dav_write_unknown",503);return {etag:res.headers.get("ETag")};}
    if(res.status!==207||!res.body){await res.body?.cancel();bad("dav_response_invalid",502);}
    const reader=res.body.getReader(),parts=[];let total=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>262144){await reader.cancel();bad("dav_response_limit",413);}parts.push(value);}}finally{reader.releaseLock();}
    const bytes=new Uint8Array(total);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
    return multistatus(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
-  }catch(e){if(e?.code&&Number.isInteger(e.status))throw e;bad(method==="PUT"||method==="DELETE"?"dav_write_unknown":"dav_unavailable",503);}
+  }catch(e){
+   if(e?.code&&Number.isInteger(e.status))throw e;
+   bad(method==="PUT"||method==="DELETE"?"dav_write_unknown":e?.name==="AbortError"?"dav_timeout":"dav_transport_error",503);
+  }
   finally{clearTimeout(timer);}
  }
  async function props(g,path,depth,names){

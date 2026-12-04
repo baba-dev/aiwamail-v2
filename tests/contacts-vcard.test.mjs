@@ -136,13 +136,23 @@ test("parameters after the 64th segment are ignored but the value is still found
 
 test("quoted-printable soft breaks join in one pass and stay bounded", () => {
 	const chunkText = "a".repeat(60_000);
-	const lines = ["BEGIN:VCARD", `NOTE;ENCODING=QUOTED-PRINTABLE:${chunkText}=`, ...Array.from({ length: 80 }, () => `${chunkText}=`), "END:VCARD"];
-	const started = process.cpuUsage();
-	const contact = parseVcard(lines.join("\n"));
-	const elapsed = process.cpuUsage(started);
-	const cpuMs = (elapsed.user + elapsed.system) / 1000;
-	assert.ok(cpuMs < 100, `used ${cpuMs} ms CPU`);
-	assert.ok((contact.details.note ?? "").length > 0);
+	const cardWith = (joins) => ["BEGIN:VCARD", `NOTE;ENCODING=QUOTED-PRINTABLE:${chunkText}=`, ...Array.from({ length: joins }, () => `${chunkText}=`), "END:VCARD"].join("\n");
+	// Warm up the decoder, then compare ~1 MiB and ~5 MiB inputs. In addition
+	// to a generous absolute CPU ceiling, enforce near-linear scaling; a
+	// quadratic join regression will fail even on a fast or shared CI runner.
+	const cpu = (input) => {
+		const started = process.cpuUsage();
+		const contact = parseVcard(input);
+		const elapsed = process.cpuUsage(started);
+		assert.ok((contact.details.note ?? "").length > 0);
+		assert.ok((contact.details.note ?? "").length <= 4000);
+		return (elapsed.user + elapsed.system) / 1000;
+	};
+	cpu(cardWith(2));
+	const small = cpu(cardWith(16));
+	const large = cpu(cardWith(80));
+	assert.ok(large < 300, `large input used ${large} ms CPU`);
+	assert.ok(large < small * 7 + 90, `CPU increased superlinearly: small=${small}, large=${large} ms`);
 });
 
 test("splitVcards: PHOTO, LOGO, SOUND and KEY lines are removed and the photo is reported, never fetched", () => {

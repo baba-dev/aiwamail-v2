@@ -122,7 +122,7 @@ function MessageListRowActionsComponent({ message, folder = "inbox", folderId, o
 	return (
 		<>
 			{compact ? (
-				<div className={`pointer-events-none absolute bottom-2 right-2 z-10 flex h-8 items-center gap-1 rounded-full px-1 shadow-sm opacity-0 transition-opacity group-hover:*:pointer-events-auto group-hover:opacity-100 group-focus-within:*:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 ${active ? "bg-blue-50" : "bg-(--row-bg)"}`}>
+				<div className={`pointer-events-none absolute bottom-2 right-2 z-10 flex h-8 items-center gap-1 rounded-full px-1 shadow-sm opacity-0 transition-opacity group-hover:*:pointer-events-auto group-hover:opacity-100 group-focus-within:*:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 ${active ? "bg-blue-50" : "bg-neutral-50"}`}>
 					{message.hasUnsubscribe && (
 						<MessageUnsubscribeButton key={message.id} messageId={message.id} variant="row" iconOnly />
 					)}

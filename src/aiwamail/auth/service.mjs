@@ -1,5 +1,5 @@
 import { digest,randomToken,seal,unseal,rateKey,newTotpSecret,verifyTotp } from "./crypto.mjs";
-import { credentials } from "./miab.mjs";
+import { credentials,bindMailboxCredential,openMailboxCredential } from "./miab.mjs";
 
 export class AuthError extends Error {
   constructor(code,status=400){super(code);this.code=code;this.status=status;}
@@ -93,7 +93,7 @@ export function authService({db,keys,verify,hostForEmail=null,now=Date.now}) {
     if(!account||account.disabled)fail("invalid_credentials",401);
     await secondFactor(account,body);
     const token=randomToken(),sid=randomToken(16),gid=randomToken(16),expires=timestamp+SESSION_MS;
-    const envelope=await seal(keys,scope(account.id,sid,gid,input.email),input.password);
+    const envelope=await seal(keys,scope(account.id,sid,gid,input.email),hostForEmail?bindMailboxCredential(hostForEmail(input.email),input.password):input.password);
     const result=await batch([
       stmt("INSERT INTO aw_sessions(id,account_id,token_hash,epoch,created_at,expires_at) SELECT ?,id,?,?,?,? FROM aw_accounts WHERE id=? AND epoch=? AND disabled=0 AND "+generationSQL+" AND (SELECT COUNT(*) FROM aw_sessions WHERE account_id=? AND expires_at>? AND epoch=?)<?",sid,await digest(token),account.epoch,timestamp,expires,account.id,account.epoch,...generationArgs(input),account.id,timestamp,account.epoch,MAX_SESSIONS),
       stmt("INSERT INTO aw_grants(id,session_id,email,credential,is_primary,created_at) SELECT ?,id,?,?,1,? FROM aw_sessions WHERE id=? AND account_id=?",gid,input.email,envelope,timestamp,sid,account.id)
@@ -111,7 +111,7 @@ export function authService({db,keys,verify,hostForEmail=null,now=Date.now}) {
     const s=await session(token),input=await authenticateInput(body,ip);
     if(input.email===s.primary_email)fail("already_linked",409);
     const gid=randomToken(16),t=now();
-    const envelope=await seal(keys,scope(s.account_id,s.id,gid,input.email),input.password);
+    const envelope=await seal(keys,scope(s.account_id,s.id,gid,input.email),hostForEmail?bindMailboxCredential(hostForEmail(input.email),input.password):input.password);
     const result=await run("INSERT INTO aw_grants(id,session_id,email,credential,is_primary,created_at) SELECT ?,?,?,?,0,? WHERE EXISTS("+activeSQL+") AND "+generationSQL+" AND (SELECT COUNT(*) FROM aw_grants WHERE session_id=?)<? ON CONFLICT(session_id,email) DO NOTHING",gid,s.id,input.email,envelope,t,s.id,s.account_id,t,...generationArgs(input),s.id,MAX_MAILBOXES);
     if(rowsChanged(result)!==1)fail("mailbox_not_linked",409);
     return {id:gid,email:input.email,primary:false};
@@ -190,9 +190,12 @@ export function authService({db,keys,verify,hostForEmail=null,now=Date.now}) {
     if(!validId(id))fail("not_found",404);
     const grant=await first("SELECT g.id,g.email,g.credential,g.is_primary FROM aw_grants g WHERE g.id=? AND g.session_id=? AND EXISTS("+activeSQL+")",id,s.id,s.id,s.account_id,now());
     if(!grant)fail("not_found",404);
-    const password=await unseal(keys,scope(s.account_id,s.id,grant.id,grant.email),grant.credential);
+    const stored=await unseal(keys,scope(s.account_id,s.id,grant.id,grant.email),grant.credential);
+    const host=hostForEmail?hostForEmail(grant.email):undefined;
+    let password=stored;
+    if(hostForEmail){try{password=openMailboxCredential(stored,host);}catch{fail("mailbox_reauth_required",401);}}
     if(!await first(activeSQL,s.id,s.account_id,now())||!await first("SELECT 1 FROM aw_grants WHERE id=? AND session_id=?",id,s.id))fail("unauthenticated",401);
-    return operation({email:grant.email,password,host:hostForEmail?hostForEmail(grant.email):undefined,grantId:grant.id,sessionId:s.id,accountId:s.account_id});
+    return operation({email:grant.email,password,host,grantId:grant.id,sessionId:s.id,accountId:s.account_id});
   }
   async function assertGrant(token,id) {
     const s=await session(token);

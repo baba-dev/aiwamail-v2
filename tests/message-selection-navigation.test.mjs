@@ -283,7 +283,9 @@ test("opening a message keeps the selection made while no message was open", asy
 });
 
 test("opening a message keeps the selection on a page other than the first", async (t) => {
-	const { container, cleanup } = await renderInbox();
+	// The two-column desktop list is scroll-virtualized, not button-paginated.
+	// Exercise page navigation in the single-column list where Next Page exists.
+	const { container, cleanup } = await renderInbox({ desktop: false });
 	t.after(cleanup);
 
 	const nextPage = container.querySelector('button[aria-label="list.nextPage"]');

@@ -14,7 +14,7 @@ import { useMailSearch } from "@/components/mail-search/mail-search-context";
 import { useSelectedMailbox } from "@/components/mailbox-provider";
 import { usePageLoading } from "@/components/page-loading";
 import { formatScheduledSendTime } from "./scheduled-send-utils";
-import { useHasHover, useIsMobile } from "@/components/sidebar-mobile-utils";
+import { useHasHover, useIsDesktop, useIsMobile } from "@/components/sidebar-mobile-utils";
 import { useMessageCounts } from "@/hooks/use-message-counts";
 import { useMessages } from "@/hooks/use-messages";
 import type { BulkMessageAction } from "@/app/api/messages/bulk/types";
@@ -432,7 +432,9 @@ export function MessageFolderPage({
 	const router = useRouter();
 	const isMobile = useIsMobile();
 	const hasHover = useHasHover();
-	const compactRowActions = compact && hasHover;
+	const isDesktop = useIsDesktop();
+	// Only show hover-only controls when the desktop split reader is open.
+	const compactRowActions = compact && isDesktop && hasHover && Boolean(selectedMessageId);
 	// Row actions can resolve after the reader has moved. Compare against the
 	// message that is open now, not the one that was open when the request began.
 	const selectedMessageIdRef = useRef(selectedMessageId);

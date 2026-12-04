@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {localOrigin,trustedClientAddress,features,sessionFeatures,pilotMailbox} from "../src/aiwamail/auth/policy.mjs";
-import {mailboxHost,configuredHost} from "../src/aiwamail/auth/miab.mjs";
+import {mailboxHost,configuredHost,bindMailboxCredential,openMailboxCredential} from "../src/aiwamail/auth/miab.mjs";
 const local="http://127.0.0.1:8790",stage="https://staging-mails.aiwamediagroup.com",prod="https://mails.aiwamediagroup.com";
 test("exact existing staging origin is allowed only with reviewed profile",()=>{
  assert.equal(localOrigin(new URL(local),{AIWAMAIL_AUTH_LOCAL:"yes"}),true);
@@ -55,4 +55,12 @@ test("staging Worker config binds only the existing domain and D1",()=>{
  assert.deepEqual(cfg.ratelimits,localCfg.ratelimits);
  assert.deepEqual(cfg.assets,localCfg.assets);
  for(const secret of ["AIWAMAIL_AUTH_KEY","AIWAMAIL_PILOT_MAILBOXES","GROQ_API_KEY","MIAB_TEST_PASSWORD"])assert.equal(cfg.vars[secret],undefined);
+});
+
+test("session-bound mailbox credentials cannot be replayed on another MIAB host",()=>{
+ const encryptedValue=bindMailboxCredential("aiwamail.com","disposable password");
+ assert.equal(openMailboxCredential(encryptedValue,"aiwamail.com"),"disposable password");
+ assert.throws(()=>openMailboxCredential(encryptedValue,"personal.example.com"),/mailbox_reauth_required/);
+ assert.throws(()=>openMailboxCredential("disposable password","aiwamail.com"),/mailbox_reauth_required/);
+ assert.throws(()=>openMailboxCredential('{"version":1,"host":"aiwamail.com","password":42}',"aiwamail.com"),/mailbox_reauth_required/);
 });

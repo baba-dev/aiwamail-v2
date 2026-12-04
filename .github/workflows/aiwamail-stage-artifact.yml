@@ -41,6 +41,27 @@ jobs:
           echo 'AIWAMAIL_BUNDLE_BEGIN'
           gzip -c release/worker.mjs | base64 -w 120
           echo 'AIWAMAIL_BUNDLE_END'
+      - name: Emit verified build and public assets for connector upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,readdirSync} from 'node:fs';
+          import {gzipSync} from 'node:zlib';
+          const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'application/javascript; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
+          const files=readdirSync('release/public').sort();
+          const assets=Object.fromEntries(files.map(name=>{
+            const raw=readFileSync('release/public/'+name);
+            const ext=name.includes('.')?name.slice(name.lastIndexOf('.')):'';
+            const binary=['.png','.webp'].includes(ext);
+            return [name,{mime:mime[ext]||'application/octet-stream',binary,content:binary?raw.toString('base64'):raw.toString('utf8')}];
+          }));
+          const data=JSON.stringify({sha:'87c905cdd55b76c28ae0287aa7033767d1b74e89',core:readFileSync('release/worker.mjs','utf8'),assets});
+          const encoded=gzipSync(Buffer.from(data)).toString('base64');
+          console.log('AIWAMAIL_DEPLOY_BEGIN');
+          console.log(encoded.match(/.{1,120}/g).join('\n'));
+          console.log('AIWAMAIL_DEPLOY_END');
+          NODE
       - uses: actions/upload-artifact@v4
         with:
           name: aiwamail-stage-bundle

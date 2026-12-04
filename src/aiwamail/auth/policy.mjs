@@ -30,11 +30,11 @@ if(routes.size!==entries.length)throw Error("duplicate_route");
 const yes=(env,k)=>env[k]==="yes";
 const email=v=>typeof v==="string"&&/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(v);
 export function features(env){
- const dav=yes(env,"AIWAMAIL_DAV_TEST")&&email(env.AIWAMAIL_DAV_TEST_EMAIL);
- const davWrite=dav&&yes(env,"AIWAMAIL_DAV_WRITE_TEST");
- const booking=dav&&yes(env,"AIWAMAIL_BOOKING_TEST");
+ const dav=yes(env,"AIWAMAIL_DAV_PILOT")||yes(env,"AIWAMAIL_DAV_TEST")&&email(env.AIWAMAIL_DAV_TEST_EMAIL);
+ const davWrite=dav&&(yes(env,"AIWAMAIL_DAV_WRITE_PILOT")||yes(env,"AIWAMAIL_DAV_WRITE_TEST"));
+ const booking=dav&&(yes(env,"AIWAMAIL_BOOKING_PILOT")||yes(env,"AIWAMAIL_BOOKING_TEST"));
  const accountRequests=yes(env,"AIWAMAIL_ACCOUNT_TEST")&&email(env.AIWAMAIL_ACCOUNT_TEST_EMAIL);
- return Object.freeze({core:true,deliveryWrite:(yes(env,"MIAB_DELIVERY_TEST_SEND")&&email(env.MIAB_DELIVERY_TEST_EMAIL))||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&typeof env.AIWAMAIL_DELIVERY_RECIPIENTS==="string"),aiSettings:true,ai:yes(env,"AIWAMAIL_AI_TEST")&&email(env.AIWAMAIL_AI_TEST_EMAIL),accountRequests,recoveryRequest:true,password:accountRequests&&yes(env,"MIAB_PASSWORD_CHANGE_ENABLED"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite,drive:false,teams:false,mcp:false,jmap:false,admin:false,signup:false});
+ return Object.freeze({core:true,deliveryWrite:(yes(env,"MIAB_DELIVERY_TEST_SEND")&&email(env.MIAB_DELIVERY_TEST_EMAIL))||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&typeof env.AIWAMAIL_DELIVERY_RECIPIENTS==="string"),aiSettings:true,ai:yes(env,"AIWAMAIL_AI_PILOT")||yes(env,"AIWAMAIL_AI_TEST")&&email(env.AIWAMAIL_AI_TEST_EMAIL),accountRequests,recoveryRequest:true,password:accountRequests&&yes(env,"MIAB_PASSWORD_CHANGE_ENABLED"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite,drive:false,teams:false,mcp:false,jmap:false,admin:false,signup:false});
 }
 export function matchRoute(method,url,env){
  // Reject query parameters on the JSON API to avoid unreviewed inputs and secret leakage.
@@ -42,8 +42,21 @@ export function matchRoute(method,url,env){
  const route=routes.get(method+" "+url.pathname);
  return route&&features(env)[route.feature]?route:null;
 }
+// Only the exact existing staging and planned production hostnames can be admitted.
+// A new hostname requires a reviewed code change, not just a config string.
+const LOCAL="http://127.0.0.1:8790",STAGE="https://staging-mails.aiwamediagroup.com",PROD="https://mails.aiwamediagroup.com";
 export function localOrigin(url,env){
- return url.origin==="http://127.0.0.1:8790"&&env.AIWAMAIL_AUTH_LOCAL==="yes";
+ if(url.origin===LOCAL)return env.AIWAMAIL_AUTH_LOCAL==="yes"&&!env.AIWAMAIL_RUNTIME;
+ if(env.AIWAMAIL_AUTH_LOCAL)return false;
+ if(url.origin===STAGE)return env.AIWAMAIL_RUNTIME==="staging"&&env.AIWAMAIL_APPROVED_ORIGIN===STAGE;
+ if(url.origin===PROD)return env.AIWAMAIL_RUNTIME==="production"&&env.AIWAMAIL_APPROVED_ORIGIN===PROD&&env.AIWAMAIL_PRODUCTION_APPROVED==="yes";
+ return false;
+}
+export function trustedClientAddress(request,env){
+ if(env.AIWAMAIL_AUTH_LOCAL==="yes"&&!env.AIWAMAIL_RUNTIME)return "local-test";
+ // Cloudflare ingress supplies this header. Never use X-Forwarded-For.
+ const ip=request.headers.get("CF-Connecting-IP");
+ return typeof ip==="string"&&ip.length>=3&&ip.length<=64&&/^[a-f0-9:.]+$/i.test(ip)?ip:null;
 }
 export function d1Only(env){
  const forbidden=["DATABASE_URL","DATABASE_AUTH_TOKEN","HYPERDRIVE","R2","BUCKET","AI","SEND_EMAIL","GITHUB_UPDATE_TOKEN","CF_TOKEN","CLOUDFLARE_API_TOKEN"];
@@ -56,7 +69,12 @@ export function sessionFeatures(env,session){
  const flags=features(env),mailboxes=session.mailboxes??[];
  const has=k=>typeof env[k]==="string"&&mailboxes.some(m=>m.email===env[k].toLowerCase());
  const primary=k=>typeof env[k]==="string"&&session.primaryEmail===env[k].toLowerCase();
- return {...flags,deliveryWrite:flags.deliveryWrite&&(has("MIAB_DELIVERY_TEST_EMAIL")||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&mailboxes.some(m=>pilotMailbox(env,m.email)))),ai:flags.ai&&primary("AIWAMAIL_AI_TEST_EMAIL"),accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav:flags.dav&&has("AIWAMAIL_DAV_TEST_EMAIL"),davWrite:flags.davWrite&&has("AIWAMAIL_DAV_TEST_EMAIL"),booking:flags.booking&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingAdmission:flags.bookingAdmission&&primary("AIWAMAIL_DAV_TEST_EMAIL"),bookingConfirm:flags.bookingConfirm&&primary("AIWAMAIL_DAV_TEST_EMAIL")};
+ const allowed=mailboxes.some(m=>pilotMailbox(env,m.email)),allowedPrimary=pilotMailbox(env,session.primaryEmail);
+ const ai=flags.ai&&(yes(env,"AIWAMAIL_AI_PILOT")?allowedPrimary:primary("AIWAMAIL_AI_TEST_EMAIL"));
+ const dav=flags.dav&&(yes(env,"AIWAMAIL_DAV_PILOT")?allowed:has("AIWAMAIL_DAV_TEST_EMAIL"));
+ const davWrite=dav&&flags.davWrite&&(yes(env,"AIWAMAIL_DAV_WRITE_PILOT")?allowed:has("AIWAMAIL_DAV_TEST_EMAIL"));
+ const booking=dav&&flags.booking&&(yes(env,"AIWAMAIL_BOOKING_PILOT")?allowedPrimary:primary("AIWAMAIL_DAV_TEST_EMAIL"));
+ return {...flags,deliveryWrite:flags.deliveryWrite&&(has("MIAB_DELIVERY_TEST_EMAIL")||(env.AIWAMAIL_DELIVERY_MODE==="pilot"&&allowed)),ai,accountRequests:flags.accountRequests&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),password:flags.password&&primary("AIWAMAIL_ACCOUNT_TEST_EMAIL"),dav,davWrite,booking,bookingAdmission:booking,bookingConfirm:booking&&davWrite};
 }
 
 export function pilotMailbox(env,email){

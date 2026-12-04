@@ -20,7 +20,7 @@ const mfaScope=account=>["mfa",account];
 const pendingScope=(account,session)=>["pending-mfa",account,session];
 const rowsChanged=result=>Number(result?.meta?.changes??0);
 
-export function authService({db,keys,verify,now=Date.now}) {
+export function authService({db,keys,verify,hostForEmail=null,now=Date.now}) {
   const stmt=(sql,...params)=>db.prepare(sql).bind(...params);
   const first=(sql,...params)=>stmt(sql,...params).first();
   const all=async(sql,...params)=>(await stmt(sql,...params).all()).results;
@@ -192,7 +192,7 @@ export function authService({db,keys,verify,now=Date.now}) {
     if(!grant)fail("not_found",404);
     const password=await unseal(keys,scope(s.account_id,s.id,grant.id,grant.email),grant.credential);
     if(!await first(activeSQL,s.id,s.account_id,now())||!await first("SELECT 1 FROM aw_grants WHERE id=? AND session_id=?",id,s.id))fail("unauthenticated",401);
-    return operation({email:grant.email,password,grantId:grant.id,sessionId:s.id,accountId:s.account_id});
+    return operation({email:grant.email,password,host:hostForEmail?hostForEmail(grant.email):undefined,grantId:grant.id,sessionId:s.id,accountId:s.account_id});
   }
   async function assertGrant(token,id) {
     const s=await session(token);

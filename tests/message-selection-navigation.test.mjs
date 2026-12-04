@@ -336,9 +336,9 @@ test("the folder list stays mounted while reading and after returning to the fol
 	});
 	console.error("NAV_RETURN_PHASE:open-complete");
 
-	assert.equal(container.querySelector('[role="list"]'), list, "opening a message does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail is shown");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the split list stays interactive");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the split list stays interactive");
 
 	console.error("NAV_RETURN_PHASE:return-start");
 	await act(async () => {
@@ -346,7 +346,7 @@ test("the folder list stays mounted while reading and after returning to the fol
 	});
 	console.error("NAV_RETURN_PHASE:return-complete");
 
-	assert.equal(container.querySelector('[role="list"]'), list, "returning to the folder does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder does not remount the list");
 	assert.equal(container.querySelector('[data-testid="message-detail"]'), null, "the message detail is closed");
 });
 

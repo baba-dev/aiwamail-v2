@@ -1,0 +1,43 @@
+name: Export validated MIAB production Worker source
+on:
+  push:
+    branches: [deploy/mail-prod-source-export]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/aiwamail-staging-release.test.mjs
+      - run: npx wrangler deploy --dry-run --outdir .wrangler/aiwamail-production --config src/aiwamail/auth/wrangler.production.jsonc
+      - run: npx esbuild src/aiwamail/auth/worker.mjs --bundle --platform=browser --format=esm --target=es2022 --external:cloudflare:sockets --outfile=miab-core.mjs
+      - name: Emit release source without secrets
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,readdirSync} from 'node:fs';
+          import {gzipSync} from 'node:zlib';
+          const path='src/aiwamail/auth/public';
+          const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'application/javascript; charset=utf-8','.js':'application/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.webmanifest':'application/manifest+json','.json':'application/json; charset=utf-8'};
+          const files=readdirSync(path).sort(),assets={};
+          for(const name of files){
+            const bytes=readFileSync(path+'/'+name);
+            const ext=name.includes('.')?name.slice(name.lastIndexOf('.')):'';
+            const binary=['.png','.webp'].includes(ext);
+            assets[name]={binary,mime:mime[ext]||'application/octet-stream',content:binary?bytes.toString('base64'):bytes.toString('utf8')};
+          }
+          const payload={sourceCommit:'3ac695f853d594225cf2eee05b0b80f398d1560d',sourceTree:'production-miab',core:readFileSync('miab-core.mjs','utf8'),assets};
+          const data=gzipSync(Buffer.from(JSON.stringify(payload))).toString('base64');
+          console.log('AIWAMAIL_PROD_BUILD_BEGIN');
+          console.log(data.match(/.{1,120}/g).join('\n'));
+          console.log('AIWAMAIL_PROD_BUILD_END');
+          NODE

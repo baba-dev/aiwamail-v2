@@ -1,11 +1,12 @@
 import {bad,validGrant} from "../mail/contract.mjs";
 import {randomToken} from "../auth/crypto.mjs";
+import {pilotMailbox} from "../auth/policy.mjs";
 import {timeRange} from "./dav.mjs";
 import {eventData,contactData,readEvent,readContact} from "./objects.mjs";
 import {proposedSlots,available,confirmBooking} from "./bookings.mjs";
 export function groupwareService({auth,dav,bookings,env,now=Date.now}){
- const pilot=g=>env.AIWAMAIL_DAV_TEST==="yes"&&typeof env.AIWAMAIL_DAV_TEST_EMAIL==="string"&&g.email===env.AIWAMAIL_DAV_TEST_EMAIL.toLowerCase();
- const canBook=g=>pilot(g)&&env.AIWAMAIL_BOOKING_TEST==="yes";
+ const pilot=g=>env.AIWAMAIL_DAV_PILOT==="yes"&&pilotMailbox(env,g.email)||env.AIWAMAIL_DAV_TEST==="yes"&&typeof env.AIWAMAIL_DAV_TEST_EMAIL==="string"&&g.email===env.AIWAMAIL_DAV_TEST_EMAIL.toLowerCase();
+ const canBook=g=>pilot(g)&&(env.AIWAMAIL_BOOKING_TEST==="yes"||env.AIWAMAIL_BOOKING_PILOT==="yes");
  return {async dispatch(path,token,body){
   if(!validGrant(body.grantId))bad("invalid_grant");
   const context=await auth.intelligenceContext(token);
@@ -23,7 +24,7 @@ export function groupwareService({auth,dav,bookings,env,now=Date.now}){
       await authorize();return bookings.publish(g,body.title,body.collectionId,free);
      }
      case "/groupware/bookings/unpublish":return bookings.unpublish(g);
-     case "/groupware/bookings/confirm":if(env.AIWAMAIL_DAV_WRITE_TEST!=="yes")bad("dav_write_disabled",403);return confirmBooking(g,body.id,bookings,dav,authorize);
+     case "/groupware/bookings/confirm":if(env.AIWAMAIL_DAV_WRITE_TEST!=="yes"&&env.AIWAMAIL_DAV_WRITE_PILOT!=="yes")bad("dav_write_disabled",403);return confirmBooking(g,body.id,bookings,dav,authorize);
      case "/groupware/bookings/reconcile":return bookings.reconcile(g,body.id,dav,authorize);
      case "/groupware/bookings/decline":return bookings.decline(g,body.id);
      default:bad("not_found",404);
@@ -34,7 +35,7 @@ export function groupwareService({auth,dav,bookings,env,now=Date.now}){
    const range=kind==="calendar"?timeRange(body.start,body.end):null;
    const read=kind==="calendar"?readEvent:readContact;
    if(path==="/groupware/list")return {items:(await dav.report(g,kind,body.collectionId,range)).map(read)};
-   if(env.AIWAMAIL_DAV_WRITE_TEST!=="yes")bad("dav_write_disabled",403);
+   if(env.AIWAMAIL_DAV_WRITE_TEST!=="yes"&&env.AIWAMAIL_DAV_WRITE_PILOT!=="yes")bad("dav_write_disabled",403);
    const encode=kind==="calendar"?eventData:contactData;
    if(path==="/groupware/create"){
     // Client idempotency token selects a stable resource; repeated PUT cannot overwrite.

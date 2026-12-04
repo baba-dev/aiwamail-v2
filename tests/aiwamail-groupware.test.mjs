@@ -11,6 +11,17 @@ const root="/cloud/remote.php/dav/",origin="https://box.example.com",collection=
 const t0=Date.UTC(2026,11,3,8),slot={start:t0+3600000,end:t0+5400000};
 const g={accountId:"a",sessionId:"s",grantId:"a".repeat(32),email:"test@example.com",password:"synthetic"};
 const denied=(p,code)=>assert.rejects(p,e=>e.code===code);
+test("DAV read failures distinguish unavailable upstream components without exposing response bodies",async()=>{
+ const cases=[[404,"dav_endpoint_not_found"],[405,"dav_method_rejected"],[408,"dav_timeout"],[429,"dav_rate_limited"],[500,"dav_server_error"],[502,"dav_server_error"],[503,"dav_server_error"],[504,"dav_timeout"],[410,"dav_unavailable"],[401,"dav_access_unavailable"]];
+ for(const [status,code] of cases){
+  const dav=davClient({host:"box.example.com",fetcher:async()=>new Response("Internal diagnostic must not leak",{status})});
+  await denied(dav.discover(g,"calendar"),code);
+ }
+ const failed=davClient({host:"box.example.com",fetcher:async()=>{throw Error("private upstream transport message");}});
+ await denied(failed.discover(g,"contacts"),"dav_transport_error");
+ const aborted=davClient({host:"box.example.com",fetcher:async()=>{const e=Error("aborted");e.name="AbortError";throw e;}});
+ await denied(aborted.discover(g,"calendar"),"dav_timeout");
+});
 test("DAV href validation, bounds and same-origin descendant scope",()=>{
  assert.equal(davPath(origin,root,origin+collection),collection);
  assert.throws(()=>davPath(origin,root,"https://evil.example"+collection));

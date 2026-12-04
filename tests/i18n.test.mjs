@@ -165,7 +165,7 @@ test("a locale registered once reaches resolution, translation, cookie, selector
 	// Use an ICU-supported locale absent from the registry. Unknown codes such as
 	// xx fall back to the host locale, which may not have a "one" plural category.
 	assert.equal(Object.hasOwn(i18n.locales, "he"), false);
-	globalThis.testCatalogs.he = { ...en, "navigation.inbox": "Entrada", "navigation.inbox.one": "{count} entrada", "navigation.inbox.other": "{count} entradas", "language.label": "Idioma" };
+	globalThis.testCatalogs.he = { ...en, "navigation.inbox": "Entrada", "thread.attachmentCount.one": "{count} entrada", "thread.attachmentCount.other": "{count} entradas", "language.label": "Idioma" };
 	const extraFile = join(outDir, "with-spanish.mjs");
 	await bundleI18n(extraFile, true);
 	const extended = await import(pathToFileURL(extraFile).href);
@@ -181,9 +181,11 @@ test("a locale registered once reaches resolution, translation, cookie, selector
 	assert.match(layout, />Entrada<\/span>/);
 	assert.match(layout, /<html lang="he" dir="rtl"/);
 	const t = extended.createTranslator("he", await extended.loadMessages("he"));
-	assert.equal(t("navigation.inbox", { count: 1 }), "1 entrada");
-	assert.equal(t("navigation.inbox", { count: 3 }), "3 entradas");
+	assert.equal(t("thread.attachmentCount", { count: 1 }), "1 entrada");
+	assert.equal(t("thread.attachmentCount", { count: 3 }), "3 entradas");
+	assert.equal(t("navigation.inbox", { count: 1 }), "Entrada");
 	assert.equal(t("navigation.inbox"), "Entrada");
+	assert.equal(Object.hasOwn(extended.alignCatalog({ "navigation.inbox.one": "{count} entrada" }), "navigation.inbox.one"), false, "unknown plural keys must not enter the catalog");
 	for (const invalid of ["constructor", "toString", "__proto__"]) {
 		assert.equal(extended.resolveLocale(invalid), "en");
 	}
